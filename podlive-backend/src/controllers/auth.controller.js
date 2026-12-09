@@ -2,6 +2,7 @@ const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
 const prisma = require('../lib/prisma');
 const crypto = require('crypto');
+const { sendSignupOtp, verifySignupOtp } = require('../services/otp.service');
 const usedSsoTickets = new Map();
 
 const generateTokens = (userId) => {
@@ -10,13 +11,66 @@ const generateTokens = (userId) => {
     return { accessToken, refreshToken };
 };
 
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+exports.sendRegisterOtp = async (req, res) => {
+    try {
+        const rawEmail = String(req.body?.email || '').trim().toLowerCase();
+        const password = String(req.body?.password || '');
+        const unique_handle = String(req.body?.unique_handle || '').trim();
+        const display_name = String(req.body?.display_name || '').trim();
+
+        if (!rawEmail || !password || !unique_handle || !display_name) {
+            return res.status(400).json({ error: 'All fields are required.' });
+        }
+        if (!EMAIL_REGEX.test(rawEmail)) {
+            return res.status(400).json({ error: 'Please enter a valid email address.' });
+        }
+        if (password.length < 6) {
+            return res.status(400).json({ error: 'Password must be at least 6 characters.' });
+        }
+
+        const existingUser = await prisma.user.findFirst({
+            where: {
+                OR: [{ email: rawEmail }, { unique_handle }]
+            }
+        });
+
+        if (existingUser) {
+            return res.status(409).json({ error: 'User with this email or handle already exists.' });
+        }
+
+        const result = await sendSignupOtp(rawEmail, display_name);
+        return res.status(200).json({
+            message: 'Verification code sent to your email.',
+            ...result
+        });
+    } catch (error) {
+        console.error('Send OTP Error:', error);
+        return res.status(error.status || 500).json({ error: error.message || 'Could not send OTP.' });
+    }
+};
+
 exports.register = async (req, res) => {
     try {
-        const { email, password, unique_handle, display_name } = req.body;
+        const email = String(req.body?.email || '').trim().toLowerCase();
+        const password = String(req.body?.password || '');
+        const unique_handle = String(req.body?.unique_handle || '').trim();
+        const display_name = String(req.body?.display_name || '').trim();
+        const otp = String(req.body?.otp || '').trim();
 
         // Validation
         if (!email || !password || !unique_handle || !display_name) {
             return res.status(400).json({ error: 'All fields are required.' });
+        }
+        if (!EMAIL_REGEX.test(email)) {
+            return res.status(400).json({ error: 'Please enter a valid email address.' });
+        }
+        if (password.length < 6) {
+            return res.status(400).json({ error: 'Password must be at least 6 characters.' });
+        }
+        if (!otp) {
+            return res.status(400).json({ error: 'Email verification OTP is required.' });
         }
 
         // Check if user exists
@@ -30,16 +84,23 @@ exports.register = async (req, res) => {
             return res.status(409).json({ error: 'User with this email or handle already exists.' });
         }
 
+        // Verify OTP before creating user
+        const otpCheck = await verifySignupOtp(email, otp);
+        if (!otpCheck.valid) {
+            return res.status(otpCheck.status || 400).json({ error: otpCheck.error });
+        }
+
         // Hash password
         const password_hash = await bcrypt.hash(password, 12);
 
-        // Create user
+        // Create verified user
         const newUser = await prisma.user.create({
             data: {
                 email,
                 password_hash,
                 unique_handle,
-                display_name
+                display_name,
+                is_verified: true
             }
         });
 
@@ -51,7 +112,8 @@ exports.register = async (req, res) => {
                 id: newUser.id,
                 unique_handle: newUser.unique_handle,
                 email: newUser.email,
-                display_name: newUser.display_name
+                display_name: newUser.display_name,
+                is_verified: newUser.is_verified
             },
             ...tokens
         });
