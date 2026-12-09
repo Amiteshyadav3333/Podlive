@@ -5,6 +5,37 @@ const os = require('os');
 const crypto = require('crypto');
 const bunnyService = require('../services/bunny.service');
 const storageService = require('../services/storage.service');
+const { resolveEntitlements, getIstDayStart } = require('../services/platform-subscription.service');
+
+const formatGb = (bytes) => `${(bytes / (1024 * 1024 * 1024)).toFixed(bytes % (1024 * 1024 * 1024) === 0 ? 0 : 1)} GB`;
+
+const enforceUploadEntitlements = async (userId, fileSizeBytes) => {
+    const subscription = await prisma.platformSubscription.findFirst({
+        where: { user_id: userId, status: 'active', expires_at: { gt: new Date() } },
+        orderBy: { expires_at: 'desc' }
+    });
+    const entitlements = resolveEntitlements(subscription);
+
+    if (typeof entitlements.maxUploadBytes === 'number' && fileSizeBytes > entitlements.maxUploadBytes) {
+        const err = new Error(`File size exceeds your ${entitlements.planCode} plan limit (${formatGb(entitlements.maxUploadBytes)} max). Upgrade your plan to upload larger files.`);
+        err.status = 413;
+        err.code = 'upload_size_limit_reached';
+        err.maxUploadSizeBytes = entitlements.maxUploadBytes;
+        throw err;
+    }
+
+    if (typeof entitlements.dailyUploadLimit === 'number') {
+        const uploadsToday = await prisma.video.count({
+            where: { owner_id: userId, upload_date: { gte: getIstDayStart() } }
+        });
+        if (uploadsToday >= entitlements.dailyUploadLimit) {
+            const err = new Error(`Daily upload limit (${entitlements.dailyUploadLimit} videos/day) reached on your ${entitlements.planCode} plan. Upgrade your plan for more daily uploads.`);
+            err.status = 403;
+            err.code = 'daily_upload_limit_reached';
+            throw err;
+        }
+    }
+};
 
 const safeUnlink = (filePath) => {
     try { if (filePath && fs.existsSync(filePath)) fs.unlinkSync(filePath); } catch (e) { }
@@ -146,6 +177,16 @@ exports.initDirectUpload = async (req, res) => {
             return res.status(413).json({ error: 'File too large', maxUploadSizeBytes: directUploadMaxSizeBytes });
         }
         if (!['public', 'private', 'unlisted'].includes(visibility)) return res.status(400).json({ error: 'Invalid visibility' });
+
+        try {
+            await enforceUploadEntitlements(req.user.id, size);
+        } catch (limitErr) {
+            return res.status(limitErr.status || 403).json({
+                error: limitErr.message,
+                code: limitErr.code,
+                ...(limitErr.maxUploadSizeBytes ? { maxUploadSizeBytes: limitErr.maxUploadSizeBytes } : {})
+            });
+        }
 
         const provider = storageService.getProvider();
         let isBunnyReady = false;
@@ -367,6 +408,16 @@ exports.uploadVideo = async (req, res) => {
         videoFilePath = videoFile.path;
         thumbnailFilePath = thumbnailFile ? thumbnailFile.path : null;
 
+        try {
+            await enforceUploadEntitlements(host_user_id, videoFile.size);
+        } catch (limitErr) {
+            return res.status(limitErr.status || 403).json({
+                error: limitErr.message,
+                code: limitErr.code,
+                ...(limitErr.maxUploadSizeBytes ? { maxUploadSizeBytes: limitErr.maxUploadSizeBytes } : {})
+            });
+        }
+
         console.log(`[Upload] Starting upload: title="${title}", file="${videoFile.originalname}", size=${(videoFile.size / 1024 / 1024).toFixed(1)}MB`);
 
         const storageResult = await storageService.uploadVideo({
@@ -494,6 +545,16 @@ exports.initChunkUpload = async (req, res) => {
         }
         if (!Number.isInteger(chunk) || chunk <= 0 || chunk > configuredChunkSize) {
             return res.status(400).json({ error: `chunkSize must be between 1 and ${configuredChunkSize} bytes` });
+        }
+
+        try {
+            await enforceUploadEntitlements(req.user.id, size);
+        } catch (limitErr) {
+            return res.status(limitErr.status || 403).json({
+                error: limitErr.message,
+                code: limitErr.code,
+                ...(limitErr.maxUploadSizeBytes ? { maxUploadSizeBytes: limitErr.maxUploadSizeBytes } : {})
+            });
         }
 
         const totalChunks = Math.ceil(size / chunk);

@@ -6,7 +6,24 @@ const path = require('path');
 const livekitEgressService = require('../services/livekit-egress.service');
 const livekitRoomService = require('../services/livekit-room.service');
 const bunnyService = require('../services/bunny.service');
-const { resolveEntitlements } = require('../services/platform-subscription.service');
+const { resolveEntitlements, getIstDayStart } = require('../services/platform-subscription.service');
+
+const getUsedLiveSecondsToday = async (hostUserId, now = new Date()) => {
+    const todayStart = getIstDayStart(now);
+    const sessions = await prisma.liveSession.findMany({
+        where: {
+            host_user_id: hostUserId,
+            started_at: { gte: todayStart }
+        },
+        select: { started_at: true, ended_at: true, status: true }
+    });
+    return sessions.reduce((sum, s) => {
+        if (!s.started_at) return sum;
+        const startMs = new Date(s.started_at).getTime();
+        const endMs = s.ended_at ? new Date(s.ended_at).getTime() : (s.status === 'live' ? now.getTime() : startMs);
+        return sum + Math.max(0, Math.floor((endMs - startMs) / 1000));
+    }, 0);
+};
 
 const allowedVisibility = new Set(['public', 'private', 'unlisted']);
 const allowedIngressTypes = new Set(['rtmp', 'whip']);
@@ -236,19 +253,24 @@ exports.createLiveSession = async (req, res) => {
             orderBy: { expires_at: 'desc' }
         });
         const entitlements = resolveEntitlements(platformSubscription);
-        if (entitlements.fullAccess && typeof entitlements.podcastLimit === 'number') {
-            const periodStart = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
-            const recentLives = await prisma.liveSession.count({ where: { host_user_id, created_at: { gte: periodStart } } });
-            if (recentLives >= entitlements.podcastLimit) {
-                return res.status(403).json({ error: 'Your monthly live podcast limit has been reached. Upgrade to Max for unlimited live podcasts.', code: 'plan_limit_reached' });
+        let remainingDailySeconds = null;
+        if (entitlements.fullAccess && typeof entitlements.dailyLiveMinutes === 'number') {
+            const usedSecondsToday = await getUsedLiveSecondsToday(host_user_id);
+            remainingDailySeconds = Math.max(0, entitlements.dailyLiveMinutes * 60 - usedSecondsToday);
+            if (remainingDailySeconds <= 0) {
+                return res.status(403).json({
+                    error: `Daily live streaming limit (${Math.round(entitlements.dailyLiveMinutes / 60)} hours/day) reached. Upgrade your plan for more hours.`,
+                    code: 'daily_live_limit_reached'
+                });
             }
         }
 
         const livekit_room_name = `room-${crypto.randomBytes(8).toString('hex')}`;
         const shouldStartNow = goLiveNow !== false && !scheduled_at;
-        const freeAccessEndsAt = entitlements.fullAccess || !shouldStartNow
+        const sessionDurationSeconds = entitlements.fullAccess ? remainingDailySeconds : FREE_LIVE_SECONDS;
+        const freeAccessEndsAt = !shouldStartNow || !sessionDurationSeconds
             ? null
-            : new Date(Date.now() + FREE_LIVE_SECONDS * 1000);
+            : new Date(Date.now() + sessionDurationSeconds * 1000);
 
         const newSession = await prisma.liveSession.create({
             data: {
@@ -312,9 +334,20 @@ exports.startLiveSession = async (req, res) => {
             orderBy: { expires_at: 'desc' }
         });
         const entitlements = resolveEntitlements(subscription);
-        const freeAccessEndsAt = entitlements.fullAccess
-            ? null
-            : (session.free_access_ends_at || new Date(Date.now() + FREE_LIVE_SECONDS * 1000));
+        let freeAccessEndsAt = null;
+        if (entitlements.fullAccess && typeof entitlements.dailyLiveMinutes === 'number') {
+            const usedSecondsToday = await getUsedLiveSecondsToday(req.user.id);
+            const remainingDailySeconds = Math.max(0, entitlements.dailyLiveMinutes * 60 - usedSecondsToday);
+            if (remainingDailySeconds <= 0) {
+                return res.status(403).json({
+                    error: `Daily live streaming limit (${Math.round(entitlements.dailyLiveMinutes / 60)} hours/day) reached. Upgrade your plan for more hours.`,
+                    code: 'daily_live_limit_reached'
+                });
+            }
+            freeAccessEndsAt = session.free_access_ends_at || new Date(Date.now() + remainingDailySeconds * 1000);
+        } else if (!entitlements.fullAccess) {
+            freeAccessEndsAt = session.free_access_ends_at || new Date(Date.now() + FREE_LIVE_SECONDS * 1000);
+        }
 
         const updatedSession = await prisma.liveSession.update({
             where: { id },
