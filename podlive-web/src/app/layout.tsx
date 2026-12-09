@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import SocketProvider from "@/providers/SocketProvider";
+import ThemeInitializer from "@/components/ThemeInitializer";
+import { themeBootstrap } from "@/lib/theme";
 import LanguageInitializer from "@/components/LanguageInitializer";
 
 export const viewport: Viewport = { viewportFit: "cover" };
@@ -23,9 +25,14 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" className="dark">
-      <body className="font-sans antialiased bg-[#080808] text-white">
+    <html lang="en" className="dark" suppressHydrationWarning>
+      <head>
+        {/* The static theme bootstrap runs before styles paint. */}
+        <script id="podlive-theme" dangerouslySetInnerHTML={{ __html: themeBootstrap }} />
+      </head>
+      <body className="font-sans antialiased">
         <SocketProvider>
+          <ThemeInitializer />
           <LanguageInitializer />
           {children}
         </SocketProvider>

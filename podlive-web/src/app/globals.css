@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./appearance.css";
 
 :root {
   --background: #080808;
@@ -138,5 +139,56 @@ body {
 @media (min-width: 768px) and (max-width: 1023px) {
   .studio-navigation {
     padding-bottom: max(0.375rem, env(safe-area-inset-bottom, 0px));
+  }
+}
+
+.live-stage-grid,
+.live-featured-stage {
+  display: grid;
+  gap: 0.625rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.live-stage-grid-single,
+.live-featured-stage {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.live-stage-tile { aspect-ratio: 16 / 9; }
+.live-stage-tile .lk-participant-media-video { object-fit: contain; }
+
+.live-stage-strip {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(7rem, 30%);
+  gap: 0.625rem;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+}
+
+@media (min-width: 640px) {
+  .live-featured-stage:has(.live-stage-strip) {
+    grid-template-columns: minmax(0, var(--featured-width)) minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .live-featured-stage .live-stage-strip {
+    grid-auto-flow: row;
+    grid-auto-columns: minmax(0, 1fr);
+    max-height: 58dvh;
+    overflow-y: auto;
+  }
+}
+
+@media (min-width: 1280px) {
+  .live-stage-grid:has(> :nth-child(5)) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 639px) {
+  .live-featured-stage:has(.live-stage-strip) > .live-stage-tile {
+    justify-self: center;
+    width: calc(50% + var(--featured-width) / 2);
   }
 }

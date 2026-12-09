@@ -267,8 +267,8 @@ module.exports = (io) => {
         });
 
         // ── Live chat ──────────────────────────────────────────
-        socket.on('join_chat_room', async (sessionId) => {
-            if (!sessionId) return;
+        socket.on('join_chat_room', async (sessionId, options) => {
+            if (typeof sessionId !== 'string' || !sessionId) return;
             const session = await prisma.liveSession.findUnique({ where: { id: sessionId }, select: { id: true, status: true, visibility: true, host_user_id: true, chat_enabled: true } }).catch(() => null);
             if (!session || !session.chat_enabled || !['live', 'scheduled'].includes(session.status)) return;
             if (session.visibility === 'private') {
@@ -278,8 +278,9 @@ module.exports = (io) => {
                 const stageInvite = await prisma.stageInvite.findFirst({ where: { session_id: sessionId, invitee_id: userId, status: 'accepted' }, select: { id: true } });
                 if (session.host_user_id !== userId && !accessInvite && !stageInvite) return;
             }
-            socket.join(sessionId);
+            await socket.join(sessionId);
 
+            if (!socket.rooms.has(sessionId)) return;
             if (!liveRoomViewers.has(sessionId)) {
                 liveRoomViewers.set(sessionId, new Set());
             }
@@ -287,6 +288,21 @@ module.exports = (io) => {
             if (!viewers.has(socket.id)) {
                 viewers.add(socket.id);
                 scheduleViewerCountUpdate(io, sessionId);
+            }
+            if (options?.history === true) {
+                const history = await prisma.chatMessage.findMany({
+                    where: { session_id: sessionId, is_deleted: false },
+                    orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
+                    take: 100
+                }).catch(() => []);
+                if (socket.rooms.has(sessionId)) {
+                    socket.emit('live_chat_history', {
+                        sessionId,
+                        messages: history.reverse().map((row) => ({
+                            id: row.id, senderHandle: row.sender_handle, message: row.message, created_at: row.created_at
+                        }))
+                    });
+                }
             }
         });
 
@@ -318,13 +334,16 @@ module.exports = (io) => {
                 safeSenderHandle = user?.unique_handle || safeSenderHandle;
             }
 
-            const payload = { senderHandle: safeSenderHandle, message: message.trim(), type: 'message', created_at: new Date() };
-            io.to(sessionId).emit('receive_chat_message', payload);
-
-            // Persist to DB asynchronously
-            prisma.chatMessage.create({
+            const row = await prisma.chatMessage.create({
                 data: { session_id: sessionId, sender_handle: safeSenderHandle, message: message.trim(), type: 'message' }
-            }).catch(err => console.error('[Socket] Chat save error:', err.message));
+            }).catch((err) => {
+                console.error('[Socket] Chat save error:', err.message);
+                return null;
+            });
+            if (!row) return socket.emit('chat_error', { message: 'Message could not be sent.' });
+            io.to(sessionId).emit('receive_chat_message', {
+                id: row.id, sessionId, senderHandle: row.sender_handle, message: row.message, type: row.type, created_at: row.created_at
+            });
         });
 
         socket.on('send_live_reaction', ({ sessionId, reaction }) => {

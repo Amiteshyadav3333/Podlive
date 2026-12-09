@@ -898,6 +898,7 @@ function HlsPlayer({ videoId, url, poster, subtitles, onNext, onPrev, onEnded, o
                 zIndex: 9999,
                 cursor: 'grab'
             } : undefined}
+            data-theme-surface="dark"
             className={`podlive-player relative -mx-4 aspect-video w-[calc(100%_+_2rem)] bg-black overflow-hidden border-y border-white/10 shadow-2xl group/player select-none touch-pan-y sm:mx-0 sm:w-full sm:rounded-2xl sm:border fullscreen:m-0 fullscreen:h-screen fullscreen:w-screen fullscreen:aspect-auto fullscreen:rounded-none fullscreen:border-0 fullscreen:bg-black ${
                 isFullscreen ? "!fixed !inset-0 !z-[99999] !m-0 !h-[100dvh] !max-h-none !w-[100dvw] !max-w-none !aspect-auto !rounded-none !border-0" : ""
             } ${
@@ -1950,7 +1951,7 @@ export default function WatchPage() {
         <div className="min-h-screen bg-[#0a0a0a] text-white selection:bg-indigo-500/30 font-sans pb-20">
 
             <div className={isCompactBrowsing ? "fixed inset-0 z-40 overflow-y-auto bg-[#080808]" : "hidden"}>
-                {isCompactBrowsing && <VideoFeed publicBrowse />}
+                {isCompactBrowsing && <VideoFeed />}
             </div>
 
             {!isCompactBrowsing && <BrowseNavigation />}

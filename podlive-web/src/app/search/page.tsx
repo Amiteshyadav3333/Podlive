@@ -13,12 +13,17 @@ import BrowseNavigation from "@/components/BrowseNavigation";
 function SearchContent() {
     const searchParams = useSearchParams();
     const q = searchParams.get('q') || '';
+    const videosOnly = searchParams.get("type") === "videos";
 
     const [loading, setLoading] = useState(true);
+    const [failed, setFailed] = useState(false);
+    const [attempt, setAttempt] = useState(0);
     const [results, setResults] = useState<SearchResults>({ users: [], sessions: [] });
 
     useEffect(() => {
+        const controller = new AbortController();
         const fetchResults = async () => {
+            setFailed(false);
             if (!q) {
                 setResults({ users: [], sessions: [] });
                 setLoading(false);
@@ -26,47 +31,60 @@ function SearchContent() {
             }
             setLoading(true);
             try {
-                const res = await axios.get(buildApiUrl(`/api/search?q=${encodeURIComponent(q)}`));
+                const res = await axios.get(buildApiUrl(`/api/search?q=${encodeURIComponent(q)}`), { signal: controller.signal, timeout: 8000 });
                 setResults(res.data);
-            } catch (err) {
-                console.error("Failed to fetch search results", err);
+            } catch {
+                if (!controller.signal.aborted) setFailed(true);
             } finally {
-                setLoading(false);
+                if (!controller.signal.aborted) setLoading(false);
             }
         };
-        fetchResults();
-    }, [q]);
+        void fetchResults();
+        return () => controller.abort();
+    }, [q, attempt]);
+
+    const users = videosOnly ? [] : results.users ?? [];
+    const sessions = (results.sessions ?? []).filter((session) => !videosOnly || session.status !== "live");
 
     return (
         <div className="min-h-dvh bg-[#0f0f0f] text-white">
             <BrowseNavigation key={q} initialQuery={q} />
             <main className="browse-content mx-auto max-w-7xl px-4 pt-6 sm:px-6 sm:pt-10">
                 <h1 className="mb-6 break-words text-xl font-bold tracking-tight sm:text-3xl">
-                    {q ? <>Search results for <span className="text-indigo-400">&quot;{q}&quot;</span></> : "Search PodLive"}
+                    {q ? <>{videosOnly ? "Video results for" : "Search results for"} <span className="text-indigo-400">&quot;{q}&quot;</span></> : "Search PodLive"}
                 </h1>
 
+                {q && <nav aria-label="Search result filters" className="mb-6 flex flex-wrap gap-2">
+                    <Link href={`/search?q=${encodeURIComponent(q)}`} aria-current={!videosOnly ? "page" : undefined} className="grid min-h-10 place-items-center rounded-xl border border-white/10 px-4 text-sm font-medium text-zinc-300 hover:bg-white/10 aria-[current=page]:bg-indigo-400/20 aria-[current=page]:text-white">All results</Link>
+                    <Link href={`/search?q=${encodeURIComponent(q)}&type=videos`} aria-current={videosOnly ? "page" : undefined} className="grid min-h-10 place-items-center rounded-xl border border-white/10 px-4 text-sm font-medium text-zinc-300 hover:bg-white/10 aria-[current=page]:bg-indigo-400/20 aria-[current=page]:text-white">Videos</Link>
+                </nav>}
                 {loading ? (
-                    <div className="flex items-center justify-center py-20">
+                    <div role="status" aria-label="Loading search results" className="flex items-center justify-center py-20">
                         <div className="w-8 h-8 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin"></div>
                     </div>
+                ) : failed ? (
+                    <div role="status" className="rounded-2xl border border-white/10 bg-zinc-900 p-6 text-sm text-zinc-300">
+                        <p>Search results couldn’t load.</p>
+                        <button type="button" onClick={() => setAttempt((value) => value + 1)} className="mt-3 min-h-11 rounded-xl bg-indigo-500/20 px-4 font-semibold text-indigo-100">Try again</button>
+                    </div>
                 ) : (
-                    <div className="space-y-12">
-                        {(!results.users?.length && !results.sessions?.length) && (
+                    <div className="space-y-8">
+                        {(!users.length && !sessions.length) && (
                             <div className="text-center py-20 text-zinc-500">
                                 <Search className="w-12 h-12 mx-auto mb-4 opacity-50" />
-                                <h3 className="text-xl font-bold text-white mb-2">{q ? "No results found" : "Find videos and creators"}</h3>
+                                <h3 className="text-xl font-bold text-white mb-2">{q ? (videosOnly ? "No matching videos" : "No results found") : "Find videos and creators"}</h3>
                                 <p>{q ? "Try searching with different keywords" : "Enter a video title, creator name or handle above."}</p>
                             </div>
                         )}
 
-                        {results.users && results.users.length > 0 && (
+                        {users.length > 0 && (
                             <section>
                                 <h2 className="text-xl font-bold mb-6 flex items-center gap-2">
                                     <User className="w-5 h-5 text-purple-400" />
                                     Creators
                                 </h2>
                                 <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-                                    {results.users.map(user => (
+                                    {users.map(user => (
                                         <Link href={`/creator/${user.id}`} key={user.id} className="bg-zinc-900/50 border border-white/5 p-4 rounded-2xl flex items-center gap-4 hover:bg-zinc-900 transition-colors group">
                                             <div className="w-12 h-12 rounded-full overflow-hidden shrink-0 border-2 border-transparent group-hover:border-purple-500 transition-all">
                                                 <Image unoptimized width={1200} height={675} src={user.avatar_url || `https://ui-avatars.com/api/?name=${user.display_name}&background=random`} alt={user.display_name} className="w-full h-full object-cover" />
@@ -82,14 +100,14 @@ function SearchContent() {
                             </section>
                         )}
 
-                        {results.sessions && results.sessions.length > 0 && (
+                        {sessions.length > 0 && (
                             <section>
                                 <h2 className="text-xl font-bold mb-6 flex items-center gap-2">
                                     <Video className="w-5 h-5 text-indigo-400" />
-                                    Podcasts & Live Streams
+                                    {videosOnly ? "Videos" : "Podcasts & Live Streams"}
                                 </h2>
                                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
-                                    {results.sessions.map((session) => (
+                                    {sessions.map((session) => (
                                         <Link href={session.status === 'live' ? `/live/${session.id}` : `/watch/${session.id}`} key={session.id} className="group relative rounded-2xl overflow-hidden bg-zinc-900 border border-white/5 hover:border-indigo-500/50 transition-all hover:-translate-y-1 block">
                                             <div className="aspect-video bg-zinc-800 relative">
                                                 {session.status === 'live' && (

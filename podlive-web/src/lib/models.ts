@@ -171,6 +171,9 @@ export interface VideoAccessRecord {
 }
 
 export interface ChatMessage {
+  id?: string;
+  sessionId?: string;
+  created_at?: string;
   senderHandle: string;
   message: string;
 }

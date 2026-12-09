@@ -119,6 +119,7 @@ test('public anonymous guest receives viewer-only permissions', async () => {
     assert.equal(res.body.permissions.canPublish, false);
     assert.equal(res.body.permissions.canSubscribe, true);
     assert.ok(res.body.token);
+    assert.equal(JSON.parse(Buffer.from(res.body.token.split('.')[1], 'base64url')).video.canUpdateOwnMetadata, false);
 });
 
 test('live creation validates visibility and creates realtime-only sessions', async () => {
@@ -128,9 +129,13 @@ test('live creation validates visibility and creates realtime-only sessions', as
     assert.equal(invalid.statusCode, 400);
 
     const created = response();
-    await liveController.createLiveSession({ body: { title: 'Show', visibility: 'private' }, user: { id: 'host-1' } }, created);
+    await liveController.createLiveSession({ body: { title: 'Show', visibility: 'private', category: '  Indie filmmaking  ' }, user: { id: 'host-1' } }, created);
     assert.equal(created.statusCode, 201);
     assert.equal(created.body.session.visibility, 'private');
+    assert.equal(created.body.session.category, 'Indie filmmaking');
+    const invalidCategory = response();
+    await liveController.createLiveSession({ body: { title: 'Show', category: 'a'.repeat(61) }, user: { id: 'host-1' } }, invalidCategory);
+    assert.equal(invalidCategory.statusCode, 400);
     assert.equal(created.body.session.status, 'live');
     assert.equal(created.body.realtimeOnly, true);
     assert.equal(created.body.hlsEnabled, false);
@@ -194,10 +199,11 @@ test('accepted stage guest can publish and reconnect to a private live', async (
     assert.equal(res.statusCode, 200);
     assert.equal(res.body.role, 'stage');
     assert.equal(res.body.permissions.canPublish, true);
+    assert.equal(JSON.parse(Buffer.from(res.body.token.split('.')[1], 'base64url')).video.canUpdateOwnMetadata, false);
 });
 
 test('host can auto-start a scheduled private live and publish', async () => {
-    reset(baseSession({ visibility: 'private', status: 'scheduled' }));
+    reset(baseSession({ visibility: 'private', status: 'scheduled', studio_config: { layout: 'interview' } }));
     state.user = { id: 'host-1', unique_handle: 'host', display_name: 'Host' };
     const res = response();
     await liveController.getViewerToken({ params: { id: 'session-1' }, query: {}, user: { id: 'host-1' } }, res);
@@ -205,6 +211,9 @@ test('host can auto-start a scheduled private live and publish', async () => {
     assert.equal(res.body.role, 'host');
     assert.equal(res.body.permissions.canPublish, true);
     assert.equal(state.session.status, 'live');
+    const claims = JSON.parse(Buffer.from(res.body.token.split('.')[1], 'base64url'));
+    assert.equal(claims.video.canUpdateOwnMetadata, true);
+    assert.deepEqual(JSON.parse(claims.metadata).stage, { hidden: [], focus: 'host-camera', size: 60, solo: false });
 });
 
 test('pending stage invite upgrades viewer to publisher; no invite is rejected', async () => {

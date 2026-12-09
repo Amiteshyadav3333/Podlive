@@ -11,16 +11,22 @@ const { resolveEntitlements } = require('../services/platform-subscription.servi
 const allowedVisibility = new Set(['public', 'private', 'unlisted']);
 const allowedIngressTypes = new Set(['rtmp', 'whip']);
 
-const createToken = async (roomName, participantName, canPublish = false, role = 'viewer', ttlSeconds = null) => {
+const createToken = async (roomName, participantName, canPublish = false, role = 'viewer', ttlSeconds = null, studioLayout = null) => {
     const apiKey = process.env.LIVEKIT_API_KEY;
     const apiSecret = process.env.LIVEKIT_API_SECRET;
 
+    const stage = role === 'host' && ['speaker', 'grid', 'interview', 'classroom'].includes(studioLayout) ? {
+        hidden: [],
+        ...(studioLayout === 'grid' ? { focus: null } : studioLayout === 'speaker' ? {} : { focus: `${participantName}-camera` }),
+        size: studioLayout === 'interview' ? 60 : studioLayout === 'classroom' ? 80 : 70,
+        solo: false
+    } : undefined;
     const at = new AccessToken(apiKey, apiSecret, {
         identity: participantName,
-        metadata: JSON.stringify({ role }),
+        metadata: JSON.stringify({ role, stage }),
         ...(ttlSeconds ? { ttl: Math.max(1, Math.ceil(ttlSeconds)) } : {})
     });
-    at.addGrant({ roomJoin: true, room: roomName, canPublish, canSubscribe: true, canPublishData: true });
+    at.addGrant({ roomJoin: true, room: roomName, canPublish, canSubscribe: true, canPublishData: true, canUpdateOwnMetadata: role === 'host' });
 
     return await at.toJwt();
 };
@@ -214,6 +220,10 @@ exports.createLiveSession = async (req, res) => {
         } = req.body;
         const host_user_id = req.user.id;
 
+        if (category != null && (typeof category !== 'string' || category.trim().length > 60)) {
+            return res.status(400).json({ error: 'Category must be 60 characters or fewer.' });
+        }
+
         if (!title) {
             return res.status(400).json({ error: 'Title is required to go live.' });
         }
@@ -246,7 +256,7 @@ exports.createLiveSession = async (req, res) => {
                 title,
                 description,
                 thumbnail_url,
-                category,
+                category: category?.trim() || null,
                 visibility,
                 scheduled_at: scheduled_at ? new Date(scheduled_at) : null,
                 status: shouldStartNow ? 'live' : 'scheduled',
@@ -325,6 +335,7 @@ exports.startLiveSession = async (req, res) => {
         res.json({
             token,
             roomName: session.livekit_room_name,
+            title: session.title,
             livekitUrl: process.env.LIVEKIT_URL,
             session: sanitizeSession(updatedSession),
             realtimeOnly: true
@@ -407,6 +418,7 @@ exports.getGuestToken = async (req, res) => {
         res.json({
             token,
             roomName: session.livekit_room_name,
+            title: session.title,
             livekitUrl: process.env.LIVEKIT_URL,
             isHost: false,
             isGuest: true,
@@ -481,7 +493,7 @@ exports.getViewerToken = async (req, res) => {
 
         const canPublish = isHost || Boolean(stageInvite);
         const role = isHost ? 'host' : (stageInvite ? 'stage' : 'viewer');
-        const token = await createToken(session.livekit_room_name, identity, canPublish, role, remainingFreeLiveSeconds(session));
+        const token = await createToken(session.livekit_room_name, identity, canPublish, role, remainingFreeLiveSeconds(session), session.studio_config?.layout);
 
         res.json({
             token,
@@ -567,7 +579,7 @@ exports.upgradeViewerToken = async (req, res) => {
         }
 
         const identity = user.unique_handle || user.display_name || `user-${user.id.slice(0, 8)}`;
-        const token = await createToken(session.livekit_room_name, identity, true, isHost ? 'host' : 'stage', remainingFreeLiveSeconds(session));
+        const token = await createToken(session.livekit_room_name, identity, true, isHost ? 'host' : 'stage', remainingFreeLiveSeconds(session), session.studio_config?.layout);
 
         res.json({
             token,

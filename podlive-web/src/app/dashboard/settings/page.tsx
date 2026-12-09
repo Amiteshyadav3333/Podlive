@@ -5,6 +5,7 @@ import { Loader2, CheckCircle2, AlertCircle, LogOut, Users, Clock3, BadgeDollarS
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { buildApiUrl } from "@/lib/api";
+import AppearanceSettings from "@/components/AppearanceSettings";
 import DashboardSidebar from "@/components/DashboardSidebar";
 import { saveLanguage, type SupportedLanguage } from "@/lib/language";
 
@@ -86,7 +87,8 @@ export default function Settings() {
           <h1 className="font-bold text-base">सेटिंग्स / Settings</h1>
         </div>
 
-        <div className="max-w-4xl p-4 sm:p-6">
+        <div className="max-w-4xl space-y-5 p-4 sm:p-6">
+          <AppearanceSettings />
           {loading ? (
             <div className="flex items-center justify-center py-20">
               <Loader2 className="w-8 h-8 animate-spin text-indigo-400" />
@@ -101,6 +103,7 @@ export default function Settings() {
                 { href: "#profile", icon: Settings2, title: "Profile & language", text: "Name, User ID, bio, birth date and app language" },
                 { href: "#subscription", icon: Crown, title: "Subscription", text: "Basic Free, Plus, Max and payment support" },
                 { href: "/dashboard/creator", icon: BarChart3, title: "Creator analytics", text: "Views, audience, earnings, likes and comments" },
+                { href: "/dashboard/audience", icon: Users, title: "Audience insights", text: "Followers, views and live session activity" },
                 { href: "/dashboard/channel", icon: Palette, title: "Channel settings", text: "Brand, channel information and appearance" },
                 { href: "/dashboard/recordings", icon: Video, title: "Video settings", text: "Manage uploaded videos and subtitles" },
                 { href: "/dashboard/memberships", icon: Users, title: "Memberships", text: "Plans, benefits and channel members" },

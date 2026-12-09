@@ -20,7 +20,7 @@ const groups = [
     items: [
       { icon: Mic, href: "/dashboard/setup", en: ["Host a live podcast", "Set up a stream, manage your stage and invite guests using their PodLive handles."], hi: ["लाइव पॉडकास्ट होस्ट करें", "स्ट्रीम सेट करें, स्टेज मैनेज करें और PodLive हैंडल से मेहमानों को बुलाएँ।"] },
       { icon: UploadCloud, href: "/dashboard/upload", en: ["Upload a video", "Add a title, category, description and thumbnail before publishing a video."], hi: ["वीडियो अपलोड करें", "वीडियो पब्लिश करने से पहले टाइटल, कैटेगरी, विवरण और थंबनेल जोड़ें।"] },
-      { icon: Video, href: "/dashboard/recordings", en: ["Recordings and access", "Manage uploads and processed live replays, and set who can watch each video."], hi: ["रिकॉर्डिंग और एक्सेस", "अपलोड और लाइव रीप्ले मैनेज करें और तय करें कि वीडियो कौन देख सकता है।"] },
+      { icon: Video, href: "/dashboard/recordings", en: ["Recordings and access", "Manage uploaded videos and set who can watch each one."], hi: ["रिकॉर्डिंग और एक्सेस", "अपलोड किए गए वीडियो मैनेज करें और तय करें कि उन्हें कौन देख सकता है।"] },
       { icon: Palette, href: "/dashboard/channel", en: ["Channel branding", "Update your channel’s name, description, avatar and banner."], hi: ["चैनल ब्रांडिंग", "चैनल का नाम, विवरण, प्रोफ़ाइल फ़ोटो और बैनर अपडेट करें।"] },
       { icon: BarChart3, href: "/dashboard/creator", en: ["Creator analytics", "Review channel activity and video performance from Creator Studio."], hi: ["क्रिएटर एनालिटिक्स", "क्रिएटर स्टूडियो से चैनल की गतिविधि और वीडियो का प्रदर्शन देखें।"] },
       { icon: Users, href: "/dashboard/audience", en: ["Audience", "View your channel’s audience activity from the Studio."], hi: ["ऑडियंस", "स्टूडियो में अपने चैनल की ऑडियंस की गतिविधि देखें।"] },

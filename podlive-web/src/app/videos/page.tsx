@@ -7,5 +7,5 @@ export const metadata: Metadata = {
 };
 
 export default function VideosPage() {
-  return <VideoFeed publicBrowse />;
+  return <VideoFeed />;
 }

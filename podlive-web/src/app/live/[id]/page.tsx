@@ -2,8 +2,9 @@
 
 import { useEffect, useState, useRef, useCallback, useMemo } from "react";
 
+import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { Mic, MicOff, VideoIcon, VideoOff, Users, MessageSquare, Loader2, Share2, UserX, Maximize, Eye, EyeOff, ChevronLeft, ChevronRight, PanelRightClose, PanelRightOpen, Clock } from "lucide-react";
+import { Mic, MicOff, VideoIcon, VideoOff, Users, MessageSquare, Loader2, Share2, UserX, Maximize, Eye, EyeOff, Clock, Settings2 } from "lucide-react";
 import {
     LiveKitRoom,
     RoomAudioRenderer,
@@ -13,7 +14,8 @@ import {
     ParticipantTile,
     ControlBar,
     StartAudio,
-    useLocalParticipant
+    useLocalParticipant,
+    useParticipantInfo
 } from "@livekit/components-react";
 
 import { createLocalScreenTracks, Track, type LocalTrack, type Participant } from "livekit-client";
@@ -112,7 +114,7 @@ function RoomHeader({
 
     const handleEndStream = async () => {
         if (!isHost) {
-            router.push("/dashboard");
+            router.push("/discover");
             return;
         }
 
@@ -134,8 +136,9 @@ function RoomHeader({
     };
 
     return (
-        <header className="h-16 px-3 sm:px-6 border-b border-white/10 flex flex-row items-center justify-between shrink-0 bg-zinc-950 z-50 relative">
+        <header className="relative z-20 flex min-h-16 shrink-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 border-b border-white/10 bg-[#14141e] px-3 py-2 sm:px-6">
             <div className="flex items-center gap-2 sm:gap-4 min-w-0">
+                <Link href="/discover" aria-label="Browse live streams" className="hidden min-h-10 shrink-0 items-center text-sm font-semibold text-zinc-300 sm:flex">PodLive</Link>
                 <div className="flex items-center gap-1.5 bg-red-500/20 text-red-500 px-2 py-1 sm:px-3 sm:py-1.5 rounded-md text-xs sm:text-sm font-bold shrink-0">
                     <span className="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full bg-red-500 animate-pulse"></span>
                     LIVE
@@ -155,15 +158,16 @@ function RoomHeader({
                     </div>
                 )}
 
-                <span className="font-semibold px-2 sm:px-4 border-l border-white/10 text-zinc-300 text-xs sm:text-sm truncate max-w-[100px] sm:max-w-[200px] md:max-w-none">
+                <span className="font-semibold px-2 sm:px-4 border-l border-white/10 text-zinc-300 text-xs sm:text-sm truncate max-w-[45vw] sm:max-w-[40vw]">
                     {roomName || id}
                 </span>
             </div>
 
             <div className="flex items-center gap-2 sm:gap-4 md:gap-6 shrink-0">
                 <button
+                    aria-label="Share live podcast"
                     onClick={handleShare}
-                    className="flex items-center gap-1.5 px-2 py-1.5 sm:px-3 sm:py-1.5 bg-indigo-600/10 hover:bg-indigo-600/20 rounded-lg font-medium text-indigo-400 transition-all border border-indigo-500/20 text-xs sm:text-sm"
+                    className="flex min-h-10 items-center gap-1.5 px-2 sm:px-3 bg-indigo-600/10 hover:bg-indigo-600/20 rounded-lg font-medium text-indigo-400 transition-all border border-indigo-500/20 text-xs sm:text-sm"
                 >
                     <Share2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                     <span className="hidden sm:inline">Share</span>
@@ -175,7 +179,7 @@ function RoomHeader({
                 <button
                     onClick={handleEndStream}
                     disabled={isSaving}
-                    className="bg-red-600 hover:bg-red-500 px-3 py-1.5 sm:px-4 sm:py-2 rounded-lg font-bold flex items-center gap-1.5 transition-colors border-none cursor-pointer disabled:opacity-50 text-xs sm:text-sm"
+                    className="min-h-10 bg-red-600 hover:bg-red-500 px-3 sm:px-4 rounded-lg font-bold flex items-center gap-1.5 transition-colors border-none cursor-pointer disabled:opacity-50 text-xs sm:text-sm"
                 >
                     {isSaving ? (
                         <>
@@ -202,22 +206,35 @@ function RoomHeader({
 // ─────────────────────────────────────────────────────────────
 // StageLayout
 // ─────────────────────────────────────────────────────────────
+type StageView = { hidden: string[]; focus?: string | null; size: number; solo: boolean };
+
+const defaultStage: StageView = { hidden: [], size: 70, solo: false };
+const stageTrackId = (track: TrackReferenceOrPlaceholder) => `${track.participant.identity}-${track.source}`;
+
+function stageMetadata(metadata?: string): { role?: string; stage?: StageView } {
+    try {
+        return JSON.parse(metadata || "{}") || {};
+    } catch {
+        return {};
+    }
+}
+
+function stageTracks(tracks: TrackReferenceOrPlaceholder[]) {
+    return tracks.filter(({ participant, publication }) => {
+        const { role } = stageMetadata(participant.metadata);
+        return role === "host" || role === "stage" || Boolean(publication && !publication.isMuted);
+    });
+}
+
 function StageLayout({
-    isBroadcaster,
-    allTracks,
-    hiddenTracks,
-    setHiddenTracks,
-    focusedTrackId,
-    setFocusedTrackId
+    isBroadcaster, allTracks, view, focus,
 }: {
     isBroadcaster: boolean;
     allTracks: TrackReferenceOrPlaceholder[];
-    hiddenTracks: string[];
-    setHiddenTracks: React.Dispatch<React.SetStateAction<string[]>>;
-    focusedTrackId: string | null;
-    setFocusedTrackId: React.Dispatch<React.SetStateAction<string | null | undefined>>;
+    view: StageView;
+    focus: string | null;
 }) {
-    const { localParticipant } = useLocalParticipant();
+    const { localParticipant, isMicrophoneEnabled } = useLocalParticipant();
     const [screenTracks, setScreenTracks] = useState<LocalTrack[]>([]);
     const screenTracksRef = useRef<LocalTrack[]>([]);
     const [isScreenShareStarting, setIsScreenShareStarting] = useState(false);
@@ -321,186 +338,57 @@ function StageLayout({
         };
     }, [localParticipant]);
 
-    const activeTracks = allTracks.filter((t) => {
-        const p = t.participant;
-        let role = "viewer";
-        try {
-            if (p.metadata) {
-                const meta = typeof p.metadata === "string" ? JSON.parse(p.metadata) : p.metadata;
-                if (meta && meta.role) role = meta.role;
-            }
-        } catch {}
+    const visible = stageTracks(allTracks).filter((track) => !view.hidden.includes(stageTrackId(track)));
+    const featured = visible.find((track) => stageTrackId(track) === focus);
+    const others = visible.filter((track) => track !== featured);
+    const showMediaTools = isMicrophoneEnabled || isScreenShareEnabled;
+    const stageElement = useRef<HTMLDivElement>(null);
 
-        if (role === "host" || role === "stage") return true;
-        if (t.publication && !t.publication.isMuted) return true;
-        if (p.isSpeaking) return true;
-        return false;
-    });
-
-    const visibleTracks = activeTracks.filter((t) => {
-        const trackId = `${t.participant.identity}-${t.source}`;
-        return !hiddenTracks.includes(trackId);
-    });
-
-    const focusedTrack = visibleTracks.find(
-        (t) => `${t.participant.identity}-${t.source}` === focusedTrackId
+    const tile = (track: TrackReferenceOrPlaceholder) => (
+        <div key={stageTrackId(track)} className="live-stage-tile relative min-h-0 min-w-0 overflow-hidden rounded-xl border border-white/10 bg-[#161621]">
+            <ParticipantTile trackRef={track} className="!m-0 h-full w-full" />
+        </div>
     );
-
-    const toggleHide = (trackId: string) => {
-        setHiddenTracks((prev) => [...prev, trackId]);
-        if (focusedTrackId === trackId) {
-            setFocusedTrackId(null);
-        }
-    };
-
-    const toggleFocus = (trackId: string) => {
-        if (focusedTrackId === trackId) {
-            setFocusedTrackId(null);
-        } else {
-            setFocusedTrackId(trackId);
-        }
-    };
-
-    const isFocusedMode = !!focusedTrack;
-    const otherTracks = visibleTracks.filter(
-        (t) => `${t.participant.identity}-${t.source}` !== focusedTrackId
-    );
-
-    const renderTileOverlay = (t: TrackReferenceOrPlaceholder) => {
-        const trackId = `${t.participant.identity}-${t.source}`;
-        const isFocused = focusedTrackId === trackId;
-        return (
-            <div className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity duration-200 z-30 flex items-center gap-1.5 bg-zinc-950/80 p-1 rounded-lg border border-white/10 backdrop-blur-md">
-                <button
-                    onClick={() => toggleFocus(trackId)}
-                    title={isFocused ? "Unpin Stream" : "Pin Stream"}
-                    className={`p-1.5 rounded-md hover:bg-zinc-800 transition-colors cursor-pointer ${
-                        isFocused ? "text-indigo-400" : "text-zinc-400"
-                    }`}
-                >
-                    <Maximize className="w-3.5 h-3.5" />
-                </button>
-                <button
-                    onClick={() => toggleHide(trackId)}
-                    title="Hide Stream"
-                    className="p-1.5 rounded-md hover:bg-red-500/20 hover:text-red-400 text-zinc-400 transition-colors cursor-pointer"
-                >
-                    <Eye className="w-3.5 h-3.5" />
-                </button>
-            </div>
-        );
-    };
 
     return (
-        <div className="flex-1 p-2 sm:p-4 md:p-6 flex flex-col relative border-r border-white/10 bg-black/50 overflow-hidden h-[min(40dvh,56.25vw)] lg:h-auto w-full shrink-0 border-r-0 lg:border-r border-b lg:border-b-0">
-            <div className="flex-1 relative w-full h-full min-h-0 flex items-center justify-center mb-16 lg:mb-20">
-                {isFocusedMode ? (
-                    <div className="w-full h-full relative flex items-center justify-center">
-                        {/* Focused Main Stream */}
-                        <div className="w-full h-full relative group rounded-2xl overflow-hidden border border-white/10 bg-zinc-950">
-                            <ParticipantTile trackRef={focusedTrack} className="w-full h-full object-contain" />
-                            {renderTileOverlay(focusedTrack)}
-                        </div>
-
-                        {/* Other Streams Carousel overlayed at the bottom */}
-                        {otherTracks.length > 0 && (
-                            <div className="absolute bottom-4 left-4 right-4 flex flex-row gap-2 overflow-x-auto p-1.5 bg-black/60 border border-white/10 rounded-2xl z-30 max-h-24 scrollbar-hide backdrop-blur-md max-w-fit mx-auto shadow-2xl">
-                                {otherTracks.map((t) => {
-                                    const tId = `${t.participant.identity}-${t.source}`;
-                                    return (
-                                        <div
-                                            key={tId}
-                                            className="w-24 sm:w-28 aspect-video shrink-0 relative rounded-xl overflow-hidden border border-white/10 group bg-zinc-900"
-                                        >
-                                            <ParticipantTile trackRef={t} className="w-full h-full object-cover" />
-                                            {renderTileOverlay(t)}
-                                        </div>
-                                    );
-                                })}
-                            </div>
-                        )}
+        <section aria-label="Podcast stage" className="flex min-w-0 flex-col gap-3">
+            <div ref={stageElement} data-theme-surface="dark" className="relative rounded-2xl border border-white/10 bg-[#0b0b11] p-2 sm:p-3 fullscreen:overflow-auto">
+                {featured ? (
+                    <div className="live-featured-stage" style={{ "--featured-width": `${view.size}%` } as React.CSSProperties}>
+                        {tile(featured)}
+                        {!view.solo && others.length > 0 && <div className="live-stage-strip">{others.map(tile)}</div>}
                     </div>
+                ) : visible.length > 0 ? (
+                    <div className={`live-stage-grid ${visible.length === 1 ? "live-stage-grid-single" : ""}`}>{visible.map(tile)}</div>
                 ) : (
-                    /* Custom responsive grid */
-                    <div className="w-full h-full min-h-0 flex items-center justify-center">
-                        {visibleTracks.length === 0 ? (
-                            <div className="text-center text-zinc-500">
-                                <VideoIcon className="w-12 h-12 mx-auto mb-2 opacity-30 animate-pulse" />
-                                <p className="text-sm">No visible video streams.</p>
-                            </div>
-                        ) : (
-                            <div className={`grid gap-3 w-full h-full items-center justify-center auto-rows-fr ${
-                                visibleTracks.length === 1 ? 'grid-cols-1 max-w-3xl aspect-video' :
-                                visibleTracks.length === 2 ? 'grid-cols-1 sm:grid-cols-2 max-w-5xl' :
-                                visibleTracks.length <= 4 ? 'grid-cols-2 max-w-5xl' :
-                                'grid-cols-2 md:grid-cols-3'
-                            }`}>
-                                {visibleTracks.map((t) => {
-                                    const tId = `${t.participant.identity}-${t.source}`;
-                                    return (
-                                        <div
-                                            key={tId}
-                                            className="w-full h-full relative group rounded-2xl overflow-hidden border border-white/10 bg-zinc-900 shadow-lg aspect-video sm:aspect-auto"
-                                        >
-                                            <ParticipantTile trackRef={t} className="w-full h-full object-cover" />
-                                            {renderTileOverlay(t)}
-                                        </div>
-                                    );
-                                })}
-                            </div>
-                        )}
+                    <div className="grid min-h-44 place-content-center gap-3 text-center text-sm text-zinc-400">
+                        <VideoIcon aria-hidden="true" className="mx-auto size-7" />
+                        Waiting for a visible stream
                     </div>
                 )}
+                <button type="button" aria-label="Toggle stage fullscreen" title="Toggle stage fullscreen" className="absolute right-3 top-3 z-10 hidden size-10 place-items-center rounded-lg bg-black/75 hover:bg-zinc-800 supports-[selector(:fullscreen)]:grid" onClick={() => {
+                    if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+                    else void stageElement.current?.requestFullscreen?.().catch(() => {});
+                }}><Maximize className="size-4" /></button>
+                {!isBroadcaster && (
+                    <StartAudio label="Enable podcast audio" className="absolute left-3 top-3 z-10 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold" />
+                )}
             </div>
-
             {isBroadcaster && (
-                <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-40 flex flex-col items-center gap-2 w-full max-w-sm sm:max-w-md">
-                    {!isScreenShareEnabled && (
-                        <div className="bg-zinc-950/90 text-zinc-300 text-xs px-4 py-2.5 rounded-2xl border border-indigo-500/30 shadow-2xl text-center backdrop-blur-md max-w-[90%] transition-all duration-300 select-none animate-bounce hidden sm:block">
-                            <p className="font-semibold text-indigo-400 mb-0.5">Video Sound Tip</p>
-                            <p className="text-[11px] leading-relaxed text-zinc-400 mb-0">
-                                Video sound ke liye <span className="text-white font-medium">&quot;Chrome Tab&quot;</span> select karke <span className="text-white font-medium">&quot;Share tab audio&quot;</span> ON karein. Window/Entire Screen sirf tab use karein jab browser audio option dikhaye.
-                            </p>
-                        </div>
-                    )}
-                    {isScreenShareEnabled && isScreenAudioPublished && (
-                        <div className="bg-emerald-500/15 text-emerald-200 text-xs px-4 py-2 rounded-2xl border border-emerald-500/30 shadow-2xl text-center backdrop-blur-md">
-                            Screen video + audio live hai
-                        </div>
-                    )}
-                    {screenShareError && (
-                        <div className="bg-amber-500/15 text-amber-200 text-xs px-4 py-2 rounded-2xl border border-amber-500/30 shadow-2xl text-center backdrop-blur-md max-w-[90%]">
-                            {screenShareError}
-                        </div>
-                    )}
-
-                    <div className="flex items-center gap-2 bg-zinc-900/90 p-1.5 rounded-xl border border-white/10 shadow-2xl backdrop-blur-md">
-                        <ControlBar controls={{ camera: true, microphone: true, screenShare: false, leave: false, chat: false }} />
-                        <button
-                            type="button"
-                            onClick={handleScreenShareToggle}
-                            disabled={isScreenShareStarting}
-                            className="lk-button"
-                            data-lk-source={Track.Source.ScreenShare}
-                            data-lk-enabled={isScreenShareEnabled}
-                        >
-                            {isScreenShareStarting ? "Starting..." : isScreenShareEnabled ? "Stop screen share" : "Share screen"}
-                        </button>
+                <div className="rounded-xl border border-white/10 bg-zinc-900 p-2">
+                    {!isMicrophoneEnabled && <p className="px-2 pb-2 text-sm text-zinc-300">Turn on your microphone to unlock stage tools.</p>}
+                    <div className="flex flex-wrap items-center gap-2">
+                        <ControlBar controls={{ camera: isMicrophoneEnabled, microphone: true, screenShare: false, leave: false, chat: false }} />
+                        {showMediaTools && <button type="button" onClick={handleScreenShareToggle} disabled={isScreenShareStarting} className="lk-button">
+                            {isScreenShareStarting ? "Starting…" : isScreenShareEnabled ? "Stop screen share" : "Share screen"}
+                        </button>}
+                        {isScreenAudioPublished && <span className="px-2 text-xs text-emerald-300">Screen audio live</span>}
                     </div>
+                    {screenShareError && <p role="alert" className="px-2 pt-2 text-sm text-amber-200">{screenShareError}</p>}
                 </div>
             )}
-
-            {!isBroadcaster && (
-                <div className="absolute top-6 left-1/2 -translate-x-1/2 z-40">
-                    <StartAudio
-                        label="Click here to Hear Podcast 🔈"
-                        className="bg-indigo-600 px-6 py-3 rounded-full font-bold shadow-2xl hover:bg-indigo-500 cursor-pointer text-white animate-bounce"
-                    />
-                </div>
-            )}
-
             <RoomAudioRenderer />
-        </div>
+        </section>
     );
 }
 
@@ -510,79 +398,73 @@ function StageLayout({
 function CustomChat({ socket, sessionId }: { socket: Socket | null; sessionId: string }) {
     const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
     const [message, setMessage] = useState("");
-    const [isSending, setIsSending] = useState(false);
+    const [error, setError] = useState("");
+    const [connected, setConnected] = useState(false);
+    const canSend = typeof window !== "undefined" && Boolean(localStorage.getItem("accessToken"));
 
     useEffect(() => {
         if (!socket) return;
-        const handleReceiveChat = (data: ChatMessage) => {
-            setChatMessages((prev) => [...prev, data]);
+        const onConnect = () => {
+            setConnected(true);
+            socket.emit("join_chat_room", sessionId, { history: true });
         };
-        socket.on("receive_chat_message", handleReceiveChat);
+        const onDisconnect = () => setConnected(false);
+        const onError = (data: { message: string }) => setError(data.message);
+        const onMessage = (data: ChatMessage) => {
+            if (data.sessionId && data.sessionId !== sessionId) return;
+            setChatMessages((previous) => data.id && previous.some((item) => item.id === data.id) ? previous : [...previous, data].slice(-200));
+        };
+        const onHistory = (data: { sessionId: string; messages: ChatMessage[] }) => {
+            if (data.sessionId !== sessionId) return;
+            setChatMessages((previous) => {
+                const known = new Set(data.messages.map((item) => item.id));
+                return [...data.messages, ...previous.filter((item) => !known.has(item.id))]
+                    .sort((first, second) => (first.created_at || "").localeCompare(second.created_at || ""))
+                    .slice(-200);
+            });
+        };
+        socket.on("connect", onConnect);
+        socket.on("disconnect", onDisconnect);
+        socket.on("chat_error", onError);
+        socket.on("receive_chat_message", onMessage);
+        socket.on("live_chat_history", onHistory);
+        if (socket.connected) onConnect();
         return () => {
-            socket.off("receive_chat_message", handleReceiveChat);
+            socket.off("connect", onConnect);
+            socket.off("disconnect", onDisconnect);
+            socket.off("chat_error", onError);
+            socket.off("receive_chat_message", onMessage);
+            socket.off("live_chat_history", onHistory);
         };
     }, [socket, sessionId]);
 
-    const handleSend = () => {
-        if (!message.trim() || isSending || !socket) return;
-        setIsSending(true);
-        const userData = localStorage.getItem("user");
-        const user = userData ? JSON.parse(userData) : null;
-        socket.emit("send_chat_message", {
-            sessionId,
-            senderHandle: user?.unique_handle || "Anonymous",
-            message: message.trim(),
-        });
-        setMessage("");
-        setIsSending(false);
-    };
-
     return (
-        <div className="flex-1 flex flex-col h-full bg-zinc-950">
-            <div className="flex-1 overflow-y-auto p-4 space-y-4 flex flex-col-reverse">
-                <div className="flex flex-col space-y-4">
-                    {chatMessages.map((msg, idx) => (
-                        <div key={idx} className="flex flex-col">
-                            <span className="text-xs font-bold text-indigo-400 mb-1">{msg.senderHandle}</span>
-                            <div className="bg-zinc-900 rounded-xl rounded-tl-none p-3 text-sm text-zinc-200 w-fit max-w-[90%]">
-                                {msg.message}
-                            </div>
-                        </div>
+        <div className="flex min-h-0 flex-1 flex-col">
+            <div role="log" aria-label="Chat messages" className="flex min-h-0 flex-1 flex-col-reverse overflow-y-auto overscroll-contain p-3">
+                <div className="space-y-2">
+                    {chatMessages.length === 0 && <p className="p-3 text-sm text-zinc-400">{connected ? "No messages yet." : "Connecting to live chat…"}</p>}
+                    {chatMessages.map((item, index) => (
+                        <p key={item.id || index} className="break-words rounded-xl bg-white/[.045] px-3 py-2 text-sm leading-5 text-zinc-200">
+                            <span className="mr-2 font-semibold text-indigo-300">{item.senderHandle}</span>{item.message}
+                        </p>
                     ))}
                 </div>
             </div>
-            <div className="p-4 border-t border-white/10 bg-zinc-950 flex-shrink-0">
-                {typeof window !== "undefined" && !localStorage.getItem("accessToken") ? (
-                    <div className="text-center p-2">
-                        <p className="text-xs text-zinc-400 mb-2">Log in or sign up to participate in live chat</p>
-                        <a
-                            href="/login"
-                            className="inline-block w-full bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold py-2.5 rounded-full transition-colors cursor-pointer text-center"
-                        >
-                            Log In / Sign Up
-                        </a>
-                    </div>
-                ) : (
-                    <div className="relative">
-                        <input
-                            type="text"
-                            placeholder="Say something..."
-                            value={message}
-                            onKeyDown={(e) => { if (e.key === "Enter") handleSend(); }}
-                            onChange={(e) => setMessage(e.target.value)}
-                            className="w-full bg-zinc-900 border border-zinc-800 rounded-full pl-4 pr-12 py-3 text-sm text-white focus:outline-none focus:border-indigo-500 transition-colors"
-                            disabled={isSending || !socket}
-                        />
-                        <button
-                            onClick={handleSend}
-                            disabled={isSending || !message.trim() || !socket}
-                            className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 bg-indigo-600 rounded-full text-white flex items-center justify-center hover:bg-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed"
-                        >
-                            <MessageSquare className="w-4 h-4" />
-                        </button>
-                    </div>
-                )}
-            </div>
+            {error && <p role="alert" className="px-3 pb-2 text-xs text-amber-300">{error}</p>}
+            {canSend ? (
+                <form className="flex shrink-0 gap-2 border-t border-white/10 p-3" onSubmit={(event) => {
+                    event.preventDefault();
+                    if (!connected || !message.trim()) return;
+                    setError("");
+                    socket?.emit("send_chat_message", { sessionId, message: message.trim() });
+                    setMessage("");
+                }}>
+                    <input aria-label="Chat message" maxLength={500} placeholder={connected ? "Send a message" : "Connecting to chat…"} value={message} onChange={(event) => setMessage(event.target.value)} className="min-h-11 min-w-0 flex-1 rounded-lg border border-white/15 bg-zinc-900 px-3 text-base" />
+                    <button type="submit" disabled={!connected || !message.trim()} className="min-h-11 rounded-lg bg-indigo-600 px-3 text-sm font-semibold disabled:opacity-50">Send</button>
+                </form>
+            ) : (
+                <Link href={`/login?next=${encodeURIComponent(`/live/${sessionId}`)}`} className="border-t border-white/10 p-3 text-center text-sm font-semibold text-indigo-300">Sign in to chat</Link>
+            )}
         </div>
     );
 }
@@ -868,40 +750,14 @@ function StreamsPanel({
     focusedTrackId: string | null;
     setFocusedTrackId: React.Dispatch<React.SetStateAction<string | null | undefined>>;
 }) {
-    const activeTracks = allTracks.filter((t) => {
-        const p = t.participant;
-        let role = "viewer";
-        try {
-            if (p.metadata) {
-                const meta = typeof p.metadata === "string" ? JSON.parse(p.metadata) : p.metadata;
-                if (meta && meta.role) role = meta.role;
-            }
-        } catch {}
-
-        if (role === "host" || role === "stage") return true;
-        if (t.publication && !t.publication.isMuted) return true;
-        if (p.isSpeaking) return true;
-        return false;
-    });
-
-    const hiddenList = activeTracks.filter(t => {
-        const trackId = `${t.participant.identity}-${t.source}`;
-        return hiddenTracks.includes(trackId);
-    });
-
-    const visibleList = activeTracks.filter(t => {
-        const trackId = `${t.participant.identity}-${t.source}`;
-        return !hiddenTracks.includes(trackId);
-    });
+    const hiddenList = allTracks.filter((track) => hiddenTracks.includes(stageTrackId(track)));
+    const visibleList = allTracks.filter((track) => !hiddenTracks.includes(stageTrackId(track)));
 
     const toggleHide = (trackId: string) => {
         if (hiddenTracks.includes(trackId)) {
             setHiddenTracks(prev => prev.filter(id => id !== trackId));
         } else {
             setHiddenTracks(prev => [...prev, trackId]);
-            if (focusedTrackId === trackId) {
-                setFocusedTrackId(null);
-            }
         }
     };
 
@@ -944,7 +800,8 @@ function StreamsPanel({
                                     <div className="flex items-center gap-1 shrink-0">
                                         <button
                                             onClick={() => toggleFocus(trackId)}
-                                            title={isFocused ? "Unpin Stream" : "Pin Stream"}
+                                            aria-label={isFocused ? "Remove featured stream" : "Feature stream"}
+                                            title={isFocused ? "Remove featured stream" : "Feature stream"}
                                             className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
                                                 isFocused 
                                                     ? "bg-indigo-600/20 text-indigo-400 border border-indigo-500/30"
@@ -955,7 +812,8 @@ function StreamsPanel({
                                         </button>
                                         <button
                                             onClick={() => toggleHide(trackId)}
-                                            title="Hide Stream"
+                                            aria-label="Hide video for everyone"
+                                            title="Hide video for everyone"
                                             className="p-1.5 rounded-lg text-zinc-500 hover:bg-red-500/15 hover:text-red-400 transition-colors cursor-pointer"
                                         >
                                             <Eye className="w-3.5 h-3.5" />
@@ -1011,67 +869,6 @@ function StreamsPanel({
 // ─────────────────────────────────────────────────────────────
 // ListenerPanel — tabbed panel for normal viewers: Chat | Streams
 // ─────────────────────────────────────────────────────────────
-function ListenerPanel({
-    sessionId,
-    socket,
-    allTracks,
-    hiddenTracks,
-    setHiddenTracks,
-    focusedTrackId,
-    setFocusedTrackId
-}: {
-    sessionId: string;
-    socket: Socket | null;
-    allTracks: TrackReferenceOrPlaceholder[];
-    hiddenTracks: string[];
-    setHiddenTracks: React.Dispatch<React.SetStateAction<string[]>>;
-    focusedTrackId: string | null;
-    setFocusedTrackId: React.Dispatch<React.SetStateAction<string | null | undefined>>;
-}) {
-    const [tab, setTab] = useState<"chat" | "streams">("chat");
-
-    return (
-        <div className="flex flex-col h-full">
-            {/* Tab bar */}
-            <div className="flex border-b border-white/[0.07] shrink-0">
-                {(["chat", "streams"] as const).map(t => (
-                    <button
-                        key={t}
-                        onClick={() => setTab(t)}
-                        className={`flex-1 py-3 text-xs font-bold uppercase tracking-wider transition-colors relative cursor-pointer ${
-                            tab === t ? "text-white" : "text-zinc-500 hover:text-zinc-300"
-                        }`}
-                    >
-                        {t === "chat" ? "💬 Chat" : "🎥 Streams"}
-                        {tab === t && (
-                            <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-indigo-500 rounded-t-full" />
-                        )}
-                    </button>
-                ))}
-            </div>
-
-            {tab === "chat" ? (
-                <div className="flex-1 overflow-hidden flex flex-col min-h-0">
-                    <CustomChat socket={socket} sessionId={sessionId} />
-                </div>
-            ) : (
-                <div className="flex-1 overflow-hidden flex flex-col min-h-0">
-                    <StreamsPanel
-                        allTracks={allTracks}
-                        hiddenTracks={hiddenTracks}
-                        setHiddenTracks={setHiddenTracks}
-                        focusedTrackId={focusedTrackId}
-                        setFocusedTrackId={setFocusedTrackId}
-                    />
-                </div>
-            )}
-        </div>
-    );
-}
-
-// ─────────────────────────────────────────────────────────────
-// HostPanel — tabbed panel: Controls | Streams | Chat
-// ─────────────────────────────────────────────────────────────
 function HostPanel({
     sessionId,
     socket,
@@ -1095,7 +892,7 @@ function HostPanel({
     focusedTrackId: string | null;
     setFocusedTrackId: React.Dispatch<React.SetStateAction<string | null | undefined>>;
 }) {
-    const [tab, setTab] = useState<"controls" | "streams" | "chat">("controls");
+    const [tab, setTab] = useState<"controls" | "streams">("controls");
     const [inviteStatus, setInviteStatus] = useState<{ ok: boolean; msg: string } | null>(null);
 
     // Show invite status from socket
@@ -1119,7 +916,7 @@ function HostPanel({
         <div className="flex flex-col h-full">
             {/* Tab bar */}
             <div className="flex border-b border-white/[0.07] shrink-0">
-                {(["controls", "streams", "chat"] as const).map(t => (
+                {(["controls", "streams"] as const).map(t => (
                     <button
                         key={t}
                         onClick={() => setTab(t)}
@@ -1127,7 +924,7 @@ function HostPanel({
                             tab === t ? "text-white" : "text-zinc-500 hover:text-zinc-300"
                         }`}
                     >
-                        {t === "controls" ? "🎤 Controls" : t === "streams" ? "🎥 Streams" : "💬 Chat"}
+                        {t === "controls" ? "Guests" : "Streams"}
                         {tab === t && (
                             <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-indigo-500 rounded-t-full" />
                         )}
@@ -1158,7 +955,8 @@ function HostPanel({
                                 onChange={(e) => setInviteHandle(e.target.value)}
                                 onKeyDown={(e) => { if (e.key === "Enter") sendInvite(); }}
                                 placeholder="Enter @username or User ID"
-                                className="flex-1 bg-zinc-900 border border-zinc-800 rounded-lg px-3 py-2.5 text-sm text-white placeholder:text-zinc-600 focus:outline-none focus:border-indigo-500 transition-colors"
+                                aria-label="Guest username or user ID"
+                                className="min-w-0 flex-1 bg-zinc-900 border border-zinc-800 rounded-lg px-3 py-2.5 text-sm text-white placeholder:text-zinc-600 focus:outline-none focus:border-indigo-500 transition-colors"
                             />
                             <button
                                 onClick={sendInvite}
@@ -1176,7 +974,7 @@ function HostPanel({
                     {/* Guest controls */}
                     <GuestManager sessionId={sessionId} isHost={true} socket={socket} />
                 </div>
-            ) : tab === "streams" ? (
+            ) : (
                 <div className="flex-1 overflow-hidden flex flex-col min-h-0">
                     <StreamsPanel
                         allTracks={allTracks}
@@ -1185,10 +983,6 @@ function HostPanel({
                         focusedTrackId={focusedTrackId}
                         setFocusedTrackId={setFocusedTrackId}
                     />
-                </div>
-            ) : (
-                <div className="flex-1 overflow-hidden flex flex-col min-h-0">
-                    <CustomChat socket={socket} sessionId={sessionId} />
                 </div>
             )}
         </div>
@@ -1208,7 +1002,8 @@ function LiveRoomContent({
     setInviteHandle,
     handleSendInvite,
     freeAccessEndsAt,
-    onTrialExpired
+    onTrialExpired,
+    chatEnabled,
 }: {
     id: string;
     roomName: string;
@@ -1220,10 +1015,17 @@ function LiveRoomContent({
     handleSendInvite: () => void;
     freeAccessEndsAt?: string | null;
     onTrialExpired?: () => void;
+    chatEnabled: boolean;
 }) {
-    const [hiddenTracks, setHiddenTracks] = useState<string[]>([]);
-    const [focusedTrackChoice, setFocusedTrackId] = useState<string | null | undefined>(undefined);
-    const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+    const { localParticipant, isMicrophoneEnabled } = useLocalParticipant();
+    const participants = useParticipants();
+    const host = participants.find((participant) => stageMetadata(participant.metadata).role === "host");
+    const { metadata } = useParticipantInfo({ participant: host || localParticipant });
+    const meta = stageMetadata(metadata);
+    const view = (meta.role === "host" && meta.stage) || defaultStage;
+    const [stagePending, setStagePending] = useState(false);
+    const [stageError, setStageError] = useState("");
+    const stageWriting = useRef(false);
 
     const allTracks = useTracks(
         [
@@ -1232,120 +1034,81 @@ function LiveRoomContent({
         ],
         { onlySubscribed: false }
     );
+    const activeTracks = stageTracks(allTracks);
+    const available = activeTracks.filter((track) => !view.hidden.includes(stageTrackId(track)));
+    const automatic = available.find((track) => track.source === Track.Source.ScreenShare);
+    const focus = view.focus === undefined
+        ? automatic ? stageTrackId(automatic) : null
+        : available.some((track) => stageTrackId(track) === view.focus) ? view.focus : null;
 
-    // Prefer a new screen share by default while keeping manual focus choices in state.
-    const screenShareTrack = allTracks.find((track) => track.source === Track.Source.ScreenShare);
-    const screenShareTrackId = screenShareTrack
-        ? `${screenShareTrack.participant.identity}-${Track.Source.ScreenShare}`
-        : null;
-    const selectedTrackExists = focusedTrackChoice === null || focusedTrackChoice === undefined ||
-        allTracks.some((track) => `${track.participant.identity}-${track.source}` === focusedTrackChoice);
-    const focusedTrackId = focusedTrackChoice !== undefined && selectedTrackExists
-        ? focusedTrackChoice
-        : screenShareTrackId;
-
-    const isBroadcaster = isHost || onStage;
+    const updateStage = async (next: StageView) => {
+        if (!isHost || !isMicrophoneEnabled || stageWriting.current) return;
+        stageWriting.current = true;
+        setStagePending(true);
+        setStageError("");
+        try {
+            await localParticipant.setMetadata(JSON.stringify({ ...stageMetadata(localParticipant.metadata), stage: next }));
+        } catch {
+            setStageError("Stage layout could not be updated. Try again.");
+        } finally {
+            stageWriting.current = false;
+            setStagePending(false);
+        }
+    };
+    const setHiddenTracks: React.Dispatch<React.SetStateAction<string[]>> = (update) => {
+        const hidden = typeof update === "function" ? update(view.hidden) : update;
+        void updateStage({ ...view, hidden, focus: view.focus && hidden.includes(view.focus) ? null : view.focus, solo: false });
+    };
+    const setFocusedTrackId: React.Dispatch<React.SetStateAction<string | null | undefined>> = (update) => {
+        void updateStage({ ...view, focus: typeof update === "function" ? update(view.focus) : update, solo: false });
+    };
 
     return (
-        <div className="h-dvh bg-black text-white flex flex-col w-full">
+        <div className="flex min-h-dvh w-full flex-col bg-[#0e0e14] text-white">
             {!isHost && onStage && <GuestSocketListener socket={socket} />}
-
-            <RoomHeader
-                roomName={roomName}
-                isHost={isHost}
-                id={id}
-                freeAccessEndsAt={freeAccessEndsAt}
-                onTrialExpired={onTrialExpired}
-            />
-
-            <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden relative">
-                {/* Left Stage — grows when sidebar collapses */}
-                <div className={`relative min-w-0 shrink-0 flex flex-col lg:min-h-0 lg:flex-1 transition-all duration-500 ease-in-out`}>
-                    <StageLayout
-                        isBroadcaster={isBroadcaster}
-                        allTracks={allTracks}
-                        hiddenTracks={hiddenTracks}
-                        setHiddenTracks={setHiddenTracks}
-                        focusedTrackId={focusedTrackId}
-                        setFocusedTrackId={setFocusedTrackId}
-                    />
-
-                    {/* Floating Sidebar Toggle Button — always visible on stage edge */}
-                    <button
-                        onClick={() => setSidebarCollapsed(prev => !prev)}
-                        title={sidebarCollapsed ? "Open Panel" : "Close Panel"}
-                        className="hidden lg:flex absolute right-0 top-1/2 -translate-y-1/2 z-50 items-center justify-center w-7 h-16 rounded-l-xl bg-zinc-800/90 hover:bg-indigo-600 border border-white/10 hover:border-indigo-500/50 text-zinc-400 hover:text-white transition-all duration-300 shadow-2xl backdrop-blur-sm cursor-pointer group"
-                        style={{ right: sidebarCollapsed ? 0 : 0 }}
-                    >
-                        <div className="flex flex-col items-center gap-0.5">
-                            {sidebarCollapsed ? (
-                                <>
-                                    <ChevronLeft className="w-4 h-4 group-hover:scale-110 transition-transform" />
-                                </>
-                            ) : (
-                                <>
-                                    <ChevronRight className="w-4 h-4 group-hover:scale-110 transition-transform" />
-                                </>
-                            )}
-                        </div>
-                    </button>
-                </div>
-
-                <button
-                    type="button"
-                    aria-expanded={!sidebarCollapsed}
-                    onClick={() => setSidebarCollapsed(prev => !prev)}
-                    className="lg:hidden flex min-h-11 shrink-0 items-center justify-center gap-2 border-b border-white/10 bg-zinc-900 px-4 text-sm font-semibold hover:bg-zinc-800"
-                >
-                    {sidebarCollapsed ? (
-                        <><PanelRightOpen className="w-4 h-4" /> Open Panel</>
-                    ) : (
-                        <><PanelRightClose className="w-4 h-4" /> Close Panel</>
+            <RoomHeader roomName={roomName} isHost={isHost} id={id} freeAccessEndsAt={freeAccessEndsAt} onTrialExpired={onTrialExpired} />
+            <div className="mx-auto grid w-full max-w-[1800px] flex-1 content-start gap-3 px-3 py-3 sm:gap-4 sm:p-4 md:grid-cols-[minmax(0,1fr)_minmax(16rem,30%)]">
+                <main className="min-w-0 space-y-3">
+                    <StageLayout isBroadcaster={isHost || onStage} allTracks={allTracks} view={view} focus={focus} />
+                    {chatEnabled && <a href="#live-chat-panel" className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-white/10 bg-zinc-900 px-3 text-sm font-semibold text-indigo-200 md:hidden">
+                        <MessageSquare aria-hidden="true" className="size-4" /> Jump to chat
+                    </a>}
+                    {isHost && isMicrophoneEnabled && (
+                        <details className="rounded-xl border border-white/10 bg-zinc-900/70">
+                            <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 px-4 font-semibold [&::-webkit-details-marker]:hidden">
+                                <Settings2 aria-hidden="true" className="size-4 text-indigo-300" /> Host controls
+                            </summary>
+                            <fieldset disabled={stagePending} className="min-w-0 border-t border-white/10 p-3 disabled:opacity-70">
+                                <legend className="sr-only">Stage layout and guest controls</legend>
+                                <div className="mb-3 flex flex-wrap items-end gap-2">
+                                    <label className="min-w-36 flex-1 text-xs text-zinc-400">
+                                        Featured stream
+                                        <select value={view.focus === undefined ? "automatic" : focus || ""} onChange={(event) => setFocusedTrackId(event.target.value === "automatic" ? undefined : event.target.value || null)} className="mt-1 block min-h-10 w-full rounded-lg border border-white/15 bg-zinc-950 px-2 text-sm text-white">
+                                            <option value="">Equal tiles</option>
+                                            <option value="automatic">Auto feature screen shares</option>
+                                            {available.map((track) => <option key={stageTrackId(track)} value={stageTrackId(track)}>{track.participant.identity}{track.source === Track.Source.ScreenShare ? " · Screen" : ""}</option>)}
+                                        </select>
+                                    </label>
+                                    {focus && <>
+                                        <label className="text-xs text-zinc-400">
+                                            Featured size
+                                            <select value={view.size} disabled={view.solo} onChange={(event) => void updateStage({ ...view, size: Number(event.target.value) })} className="mt-1 block min-h-10 rounded-lg border border-white/15 bg-zinc-950 px-2 text-sm text-white">
+                                                <option value={60}>60%</option><option value={70}>70%</option><option value={80}>80%</option>
+                                            </select>
+                                        </label>
+                                        <button type="button" aria-pressed={view.solo} onClick={() => void updateStage({ ...view, solo: !view.solo })} className="min-h-10 rounded-lg border border-white/15 px-3 text-sm aria-pressed:bg-indigo-600">Solo view</button>
+                                    </>}
+                                </div>
+                                <HostPanel sessionId={id} socket={socket} inviteHandle={inviteHandle} setInviteHandle={setInviteHandle} handleSendInvite={handleSendInvite} allTracks={activeTracks} hiddenTracks={view.hidden} setHiddenTracks={setHiddenTracks} focusedTrackId={focus} setFocusedTrackId={setFocusedTrackId} />
+                            </fieldset>
+                            {stageError && <p role="alert" className="px-3 pb-3 text-sm text-amber-200">{stageError}</p>}
+                        </details>
                     )}
-                </button>
-
-                {/* Right Panel — slides in/out */}
-                <div
-                    className={`
-                        bg-zinc-950 flex flex-col z-20 flex-shrink-0
-                        transition-all duration-500 ease-in-out overflow-hidden
-                        w-full min-h-0 flex-1 lg:flex-none
-                        ${
-                            sidebarCollapsed
-                                ? 'hidden lg:flex lg:w-0 lg:opacity-0 lg:pointer-events-none'
-                                : 'lg:w-96 lg:opacity-100'
-                        }
-                    `}
-                >
-                    {/* Inner wrapper prevents content jump during animation */}
-                    <div className="w-full lg:w-96 flex flex-col h-full min-h-0">
-                        {isHost ? (
-                            <HostPanel
-                                sessionId={id}
-                                socket={socket}
-                                inviteHandle={inviteHandle}
-                                setInviteHandle={setInviteHandle}
-                                handleSendInvite={handleSendInvite}
-                                allTracks={allTracks}
-                                hiddenTracks={hiddenTracks}
-                                setHiddenTracks={setHiddenTracks}
-                                focusedTrackId={focusedTrackId}
-                                setFocusedTrackId={setFocusedTrackId}
-                            />
-                        ) : (
-                            <ListenerPanel
-                                sessionId={id}
-                                socket={socket}
-                                allTracks={allTracks}
-                                hiddenTracks={hiddenTracks}
-                                setHiddenTracks={setHiddenTracks}
-                                focusedTrackId={focusedTrackId}
-                                setFocusedTrackId={setFocusedTrackId}
-                            />
-                        )}
-                    </div>
-                </div>
-
+                </main>
+                <aside id="live-chat-panel" tabIndex={-1} aria-label="Live chat" className="flex h-[min(34rem,62dvh)] min-h-64 min-w-0 flex-col overflow-hidden rounded-2xl border border-white/10 bg-zinc-950 scroll-mt-3 md:sticky md:top-3 md:h-[calc(100dvh-6rem)] md:max-h-[52rem]">
+                    <div className="flex min-h-12 shrink-0 items-center gap-2 border-b border-white/10 px-4 font-semibold"><MessageSquare className="size-4 text-indigo-300" /> Live chat</div>
+                    {chatEnabled ? <CustomChat key={id} socket={socket} sessionId={id} /> : <p className="p-4 text-sm text-zinc-400">The host turned off live chat for this podcast.</p>}
+                </aside>
             </div>
         </div>
     );
@@ -1362,6 +1125,7 @@ export default function LiveRoom() {
 
     const [token, setToken] = useState("");
     const [roomName, setRoomName] = useState("");
+    const [chatEnabled, setChatEnabled] = useState(true);
     const [loading, setLoading] = useState(true);
     const [isHost, setIsHost] = useState(false);
     const [onStage, setOnStage] = useState(false);
@@ -1399,7 +1163,8 @@ export default function LiveRoom() {
                         headers: { Authorization: `Bearer ${lsToken}` },
                     });
                     setToken(tokenAttempt.data.token);
-                    setRoomName(tokenAttempt.data.roomName);
+                    setRoomName(tokenAttempt.data.title || "Live podcast");
+                    setChatEnabled(tokenAttempt.data.chatEnabled !== false);
                     const isUserHost = !!tokenAttempt.data.isHost;
                     const isUserStage = !!tokenAttempt.data.isStage;
                     setIsHost(isUserHost);
@@ -1424,7 +1189,8 @@ export default function LiveRoom() {
                 try {
                     const guestAttempt = await axios.get(buildApiUrl(`/api/live/${id}/guest-token`));
                     setToken(guestAttempt.data.token);
-                    setRoomName(guestAttempt.data.roomName);
+                    setRoomName(guestAttempt.data.title || "Live podcast");
+                    setChatEnabled(guestAttempt.data.chatEnabled !== false);
                     setIsHost(false);
                     setOnStage(false);
                     setPreJoinComplete(true); // viewers skip prejoin
@@ -1628,14 +1394,15 @@ export default function LiveRoom() {
     if (isBroadcaster && !preJoinComplete) {
         return (
             <div className="min-h-screen bg-zinc-950 flex flex-col items-center justify-center text-white" data-lk-theme="default">
-                <h2 className="text-2xl font-bold mb-6">Camera & Microphone Setup</h2>
+                <h2 className="mb-2 px-4 text-center text-2xl font-bold">Camera &amp; microphone setup</h2>
+                <p className="mb-5 px-4 text-center text-sm text-zinc-400">Enable your microphone to join the stage. Camera is optional.</p>
                 <div className="bg-zinc-900 border border-white/10 rounded-2xl p-6 w-[500px] max-w-[92vw]">
                     <PreJoin
                         onSubmit={(choices) => {
                             setPreJoinChoices(choices);
                             setPreJoinComplete(true);
                         }}
-                        onValidate={() => true}
+                        onValidate={(choices) => choices.audioEnabled && Boolean(choices.audioDeviceId)}
                     />
                 </div>
             </div>
@@ -1714,8 +1481,8 @@ export default function LiveRoom() {
             )}
 
             <LiveKitRoom
-                video={videoEnabled}
-                audio={audioEnabled}
+                video={videoEnabled && preJoinChoices?.videoDeviceId ? { deviceId: preJoinChoices.videoDeviceId } : videoEnabled}
+                audio={audioEnabled && preJoinChoices?.audioDeviceId ? { deviceId: preJoinChoices.audioDeviceId } : audioEnabled}
                 token={token}
                 connect={isBroadcaster ? preJoinComplete : true}
                 serverUrl={liveKitServerUrl}
@@ -1725,10 +1492,11 @@ export default function LiveRoom() {
                     console.error("[LiveKitRoom Error]:", err);
                     setConnectError(err.message || "LiveKit streaming connection error.");
                 }}
-                style={{ height: "100vh", display: "flex", flexDirection: "column", backgroundColor: "#000" }}
+                style={{ minHeight: "100dvh", display: "flex", flexDirection: "column", backgroundColor: "#000" }}
             >
                 <LiveRoomContent
                     id={id}
+                    chatEnabled={chatEnabled}
                     roomName={roomName}
                     isHost={isHost}
                     onStage={onStage}

@@ -7,7 +7,6 @@ import Image from "next/image";
 import axios from "axios";
 import { buildApiUrl } from "@/lib/api";
 import { formatDistanceToNow } from "date-fns";
-import MarketingLanding from "@/components/MarketingLanding";
 import BrowseNavigation from "@/components/BrowseNavigation";
 
 const formatTime = (secs: number) => {
@@ -37,9 +36,9 @@ interface HomeSession {
   host?: { id?: string; avatar_url?: string | null; display_name?: string; unique_handle?: string; username?: string };
 }
 
-interface StoredHomeUser { id?: string; display_name?: string }
 
 function VideoCard({ session, isLive = false }: { session: HomeSession; isLive?: boolean }) {
+  const [failedThumbnail, setFailedThumbnail] = useState<string | null>(null);
   const href = isLive ? `/live/${session.id}` : `/watch/${session.id}`;
   const avatar = session.host?.avatar_url || `https://ui-avatars.com/api/?name=${encodeURIComponent(session.host?.display_name || "H")}&background=6366f1&color=fff`;
 
@@ -49,19 +48,16 @@ function VideoCard({ session, isLive = false }: { session: HomeSession; isLive?:
   return (
     <article className="group min-w-0 fade-up">
       {/* Thumbnail */}
-      <Link href={href} aria-label={session.title} className="relative block aspect-video rounded-xl overflow-hidden bg-zinc-900 border border-white/5 group-hover:border-indigo-500/40 transition-all duration-300">
-        {session.thumbnail_url ? (
+      <Link href={href} aria-label={session.title} className="relative block aspect-video overflow-hidden rounded-2xl border border-white/10 bg-zinc-900 transition-colors group-hover:border-indigo-400/60">
+        {session.thumbnail_url && failedThumbnail !== session.thumbnail_url ? (
           <Image
             unoptimized
             fill
             sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
             src={session.thumbnail_url}
-            alt={session.title}
-            onError={(e) => {
-              e.currentTarget.onerror = null;
-              e.currentTarget.src = "https://images.unsplash.com/photo-1611162617474-5b21e879e113?auto=format&fit=crop&q=80&w=1200";
-            }}
-            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+            alt=""
+            onError={() => setFailedThumbnail(session.thumbnail_url ?? null)}
+            className="w-full h-full object-cover motion-safe:group-hover:scale-[1.035] motion-safe:transition-transform motion-safe:duration-300"
           />
         ) : (
           <div className="w-full h-full bg-gradient-to-br from-zinc-900 to-zinc-800 flex items-center justify-center">
@@ -77,14 +73,14 @@ function VideoCard({ session, isLive = false }: { session: HomeSession; isLive?:
                 <div className="w-12 h-12 rounded-full bg-indigo-500/20 border border-indigo-500/30 flex items-center justify-center">
                   <Video className="w-6 h-6 text-indigo-400" />
                 </div>
-                <span className="text-xs text-zinc-500 font-medium">No thumbnail</span>
+
               </div>
             )}
           </div>
         )}
 
         {/* Hover overlay with Join/Play button */}
-        <div className="absolute inset-0 bg-black/50 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-200">
+        <div className="absolute inset-0 bg-black/50 flex items-center justify-center opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 motion-safe:transition-opacity">
           <div className={`flex items-center gap-2 px-5 py-2.5 rounded-full font-bold text-sm text-white ${
             isLive ? "bg-red-600 shadow-lg shadow-red-900/50" : "bg-white/20 backdrop-blur-md border border-white/30"
           }`}>
@@ -157,49 +153,37 @@ function VideoCard({ session, isLive = false }: { session: HomeSession; isLive?:
 
 const CATEGORIES = ["All", "Technology", "Music", "Comedy", "Education", "Finance", "Gaming", "General"];
 
-export default function VideoFeed({ publicBrowse = false }: { publicBrowse?: boolean }) {
+export default function VideoFeed({ title = "Videos and replays" }: { title?: string }) {
   const [lives, setLives] = useState<HomeSession[]>([]);
   const [vods, setVods] = useState<HomeSession[]>([]);
-  const [filteredVods, setFilteredVods] = useState<HomeSession[]>([]);
   const [loading, setLoading] = useState(true);
   const [vodsLoading, setVodsLoading] = useState(true);
+  const [videoError, setVideoError] = useState(false);
+  const [refresh, setRefresh] = useState(0);
   const [activeCategory, setActiveCategory] = useState("All");
-  const [user, setUser] = useState<StoredHomeUser | null>(null);
-  const [authChecked, setAuthChecked] = useState(false);
 
   useEffect(() => {
-    if (typeof window !== "undefined") {
-      const u = localStorage.getItem("user");
-      if (u) {
-        try {
-          setUser(JSON.parse(u));
-        } catch {
-          localStorage.removeItem("user");
-        }
-      }
-      setAuthChecked(true);
-    }
-
+    const controller = new AbortController();
     const fetchLives = async () => {
       try {
-        const res = await axios.get(buildApiUrl("/api/live/active"));
-        setLives(res.data);
-      } catch (err) {
-        console.error(err);
+        const res = await axios.get(buildApiUrl("/api/live/active"), { signal: controller.signal, timeout: 8000 });
+        setLives(Array.isArray(res.data) ? res.data : []);
+      } catch (error) {
+        if (!axios.isCancel(error)) console.error("Unable to load live streams", error);
       } finally {
-        setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       }
     };
 
     const fetchVods = async () => {
       try {
-        const res = await axios.get(buildApiUrl("/api/live/videos"));
-        setVods(res.data);
-        setFilteredVods(res.data);
-      } catch (err) {
-        console.error(err);
+        const res = await axios.get(buildApiUrl("/api/live/videos"), { signal: controller.signal, timeout: 8000 });
+        setVods(Array.isArray(res.data) ? res.data : []);
+        setVideoError(false);
+      } catch {
+        if (!controller.signal.aborted) setVideoError(true);
       } finally {
-        setVodsLoading(false);
+        if (!controller.signal.aborted) setVodsLoading(false);
       }
     };
 
@@ -207,56 +191,30 @@ export default function VideoFeed({ publicBrowse = false }: { publicBrowse?: boo
     fetchVods();
     const liveInterval = setInterval(fetchLives, 10000);
     const videoInterval = setInterval(fetchVods, 30000);
-    return () => { clearInterval(liveInterval); clearInterval(videoInterval); };
-  }, []);
+    return () => { controller.abort(); clearInterval(liveInterval); clearInterval(videoInterval); };
+  }, [refresh]);
 
-  useEffect(() => {
-    if (activeCategory === "All") {
-      setFilteredVods(vods);
-    } else {
-      setFilteredVods(vods.filter(v => v.category === activeCategory));
-    }
-  }, [activeCategory, vods]);
-
-  if (!publicBrowse && authChecked && !user) return <MarketingLanding />;
+  const categories = new Map<string, string>();
+  for (const category of [...CATEGORIES, ...vods.flatMap((video) => video.category ? [video.category] : [])]) {
+    const key = category.toLowerCase();
+    if (!categories.has(key)) categories.set(key, category);
+  }
+  const filteredVods = activeCategory === "All" ? vods : vods.filter((video) => video.category?.toLowerCase() === activeCategory);
 
   return (
-    <div className="min-h-screen bg-[#0f0f0f] text-white">
+    <div className="min-h-dvh bg-[#111118] text-white">
       <BrowseNavigation />
       <main className="browse-content">
-        {/* ── HERO (only when no lives) ── */}
-        {!publicBrowse && !loading && lives.length === 0 && (
-          <div className="relative overflow-hidden border-b border-white/[0.05]">
-            <div className="absolute inset-0 bg-gradient-to-br from-indigo-950/40 via-transparent to-purple-950/20" />
-            <div className="absolute top-0 left-1/3 w-96 h-96 bg-indigo-600/10 rounded-full blur-3xl" />
-            <div className="relative max-w-7xl mx-auto px-6 py-20 text-center">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/5 border border-white/10 mb-6 text-xs font-medium text-zinc-300">
-                <span className="w-1.5 h-1.5 rounded-full bg-green-500 live-dot" />
-                Har Awaaz Ko Ek Stage
-              </div>
-              <h1 className="text-4xl md:text-6xl font-extrabold tracking-tight mb-5 gradient-text text-glow">
-                Next-Generation<br />Live Podcast Platform
-              </h1>
-              <p className="text-zinc-400 text-lg max-w-xl mx-auto mb-8">
-                Ultra-low latency streams. Invite viewers to stage. Auto-record and publish.
-              </p>
-              <Link
-                href="/dashboard"
-                className="inline-flex items-center gap-2 bg-indigo-600 hover:bg-indigo-500 text-white px-8 py-3.5 rounded-full font-bold transition-all hover:scale-105 active:scale-95 glow-indigo"
-              >
-                <Radio className="w-5 h-5" />
-                Go Live Now
-              </Link>
-            </div>
+        <div className="max-w-[1600px] mx-auto px-4 md:px-6 py-6 space-y-8 md:py-8">
+
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-4">
+            <h1 className="text-2xl font-extrabold tracking-tight sm:text-4xl">{title}</h1>
+            <Link href="/discover" className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-indigo-300/25 bg-indigo-400/10 px-3 text-sm font-semibold text-indigo-100 hover:bg-indigo-400/20">
+              <Radio aria-hidden="true" className="size-4" /> Browse live <ChevronRight aria-hidden="true" className="size-4" />
+            </Link>
           </div>
-        )}
 
-        <div className="max-w-[1600px] mx-auto px-4 md:px-6 py-8 space-y-12">
-
-          {publicBrowse && <h1 className="text-2xl font-extrabold tracking-tight sm:text-4xl">Videos and replays</h1>}
-
-          {/* ── LIVE NOW ── */}
-          <section>
+          {(loading || lives.length > 0) && <section aria-busy={loading}>
             <div className="flex items-center justify-between mb-5">
               <h2 className="text-lg font-bold flex items-center gap-2">
                 <span className="w-2 h-2 rounded-full bg-red-500 live-dot" />
@@ -273,25 +231,14 @@ export default function VideoFeed({ publicBrowse = false }: { publicBrowse?: boo
                   <div key={i} className="aspect-video rounded-xl skeleton" />
                 ))}
               </div>
-            ) : lives.length === 0 ? (
-              <div className="flex items-center gap-4 p-5 bg-zinc-900/50 border border-white/[0.05] rounded-2xl">
-                <div className="w-10 h-10 rounded-full bg-zinc-800 flex items-center justify-center shrink-0">
-                  <Radio className="w-5 h-5 text-zinc-500" />
-                </div>
-                <div className="flex-1">
-                  <p className="text-sm font-medium text-zinc-300">No one is live right now</p>
-                  <p className="text-xs text-zinc-500 mt-0.5">Be the first — <Link href="/dashboard/setup" className="text-indigo-400 hover:underline">start broadcasting</Link></p>
-                </div>
-              </div>
             ) : (
               <div className="grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
                 {lives.slice(0, 8).map(s => <VideoCard key={s.id} session={s} isLive />)}
               </div>
             )}
-          </section>
+          </section>}
 
-          {/* ── RECORDED VIDEOS ── */}
-          <section>
+          <section aria-busy={vodsLoading}>
             <div className="flex items-center justify-between mb-4">
               <h2 className="text-lg font-bold flex items-center gap-2">
                 <TrendingUp className="w-5 h-5 text-indigo-400" />
@@ -300,18 +247,18 @@ export default function VideoFeed({ publicBrowse = false }: { publicBrowse?: boo
             </div>
 
             {/* Category Filter Chips */}
-            <div className="flex gap-2 overflow-x-auto pb-3 scrollbar-hide mb-5">
-              {CATEGORIES.map(cat => (
+            <div aria-label="Video categories" className="-mx-1 mb-4 flex gap-2 overflow-x-auto px-1 pb-3 pt-1">
+              {[...categories].map(([cat, label]) => (
                 <button
                   key={cat}
-                  aria-pressed={activeCategory === cat}
-                  onClick={() => setActiveCategory(cat)}
-                  className={`px-4 py-1.5 rounded-full text-sm font-medium whitespace-nowrap transition-all ${activeCategory === cat
+                  aria-pressed={activeCategory.toLowerCase() === cat}
+                  onClick={() => setActiveCategory(cat === "all" ? "All" : cat)}
+                  className={`min-h-10 rounded-xl px-4 text-sm font-medium whitespace-nowrap transition-colors ${activeCategory.toLowerCase() === cat
                     ? "bg-white text-black shadow-sm"
                     : "bg-zinc-900 border border-white/[0.07] text-zinc-300 hover:bg-zinc-800"
                   }`}
                 >
-                  {cat}
+                  {label}
                 </button>
               ))}
             </div>
@@ -331,6 +278,11 @@ export default function VideoFeed({ publicBrowse = false }: { publicBrowse?: boo
                   </div>
                 ))}
               </div>
+            ) : videoError && vods.length === 0 ? (
+              <div role="status" className="rounded-2xl border border-white/10 bg-zinc-900/70 p-6 text-sm text-zinc-300">
+                <p>Videos couldn’t load.</p>
+                <button type="button" onClick={() => { setVodsLoading(true); setRefresh((value) => value + 1); }} className="mt-2 min-h-11 rounded-xl bg-indigo-500/20 px-4 font-semibold text-indigo-100">Try again</button>
+              </div>
             ) : filteredVods.length === 0 ? (
               <div className="text-center py-16 text-zinc-500">
                 <Video className="w-12 h-12 mx-auto mb-3 text-zinc-700" />
@@ -343,22 +295,6 @@ export default function VideoFeed({ publicBrowse = false }: { publicBrowse?: boo
             )}
           </section>
 
-          {/* ── FEATURES STRIP ── */}
-          <section className="grid md:grid-cols-3 gap-4 pt-4 border-t border-white/[0.05]">
-            {[
-              { icon: Radio, color: "indigo", title: "Ultra-Low Latency", desc: "Sub-second WebRTC streams for real-time audience interaction." },
-              { icon: Users, color: "purple", title: "Audience to Stage", desc: "Invite any viewer to speak live with a single click." },
-              { icon: Video, color: "orange", title: "Auto Recording + HLS", desc: "Auto-recorded in multiple resolutions with adaptive streaming." },
-            ].map(({ icon: Icon, color, title, desc }) => (
-              <div key={title} className="glass p-5 rounded-2xl hover:border-white/10 transition-colors">
-                <div className={`w-10 h-10 rounded-xl bg-${color}-500/15 flex items-center justify-center mb-4`}>
-                  <Icon className={`w-5 h-5 text-${color}-400`} />
-                </div>
-                <h3 className="font-bold mb-1.5">{title}</h3>
-                <p className="text-sm text-zinc-400 leading-relaxed">{desc}</p>
-              </div>
-            ))}
-          </section>
         </div>
       </main>
     </div>

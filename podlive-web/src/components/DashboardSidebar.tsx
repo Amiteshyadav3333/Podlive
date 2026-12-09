@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
-import { Home, Radio, UploadCloud, Video, Users, Settings, LogOut, ChevronRight, Palette, Crown, BookOpen, BarChart3, Menu } from "lucide-react";
+import { Home, Radio, UploadCloud, Video, Settings, LogOut, ChevronRight, Menu } from "lucide-react";
 import { detectLanguage, type SupportedLanguage } from "@/lib/language";
 import BrandLogo from "@/components/BrandLogo";
 
@@ -13,17 +13,11 @@ const NAV = [
   { href: "/dashboard/setup", icon: Radio, label: { en: "Go Live", hi: "लाइव जाएँ" } },
   { href: "/dashboard/upload", icon: UploadCloud, label: { en: "Upload", hi: "अपलोड" } },
   { href: "/dashboard/recordings", icon: Video, label: { en: "Videos", hi: "वीडियो" } },
-  { href: "/dashboard/creator", icon: BarChart3, label: { en: "Creator", hi: "क्रिएटर" } },
-  { href: "/dashboard/audience", icon: Users, label: { en: "Audience", hi: "ऑडियंस" } },
-  { href: "/dashboard/channel", icon: Palette, label: { en: "Channel", hi: "चैनल" } },
-  { href: "/dashboard/memberships", icon: Crown, label: { en: "Memberships", hi: "मेंबरशिप" } },
-  { href: "/dashboard/courses", icon: BookOpen, label: { en: "Courses", hi: "कोर्स" } },
 ];
 
 const MOBILE_NAV = [
   { href: "/dashboard", icon: Home, label: { en: "Home", hi: "होम" } },
   { href: "/dashboard/upload", icon: UploadCloud, label: { en: "Upload", hi: "अपलोड" } },
-  { href: "/dashboard/creator", icon: BarChart3, label: { en: "Creator", hi: "क्रिएटर" } },
   { href: "/dashboard/recordings", icon: Video, label: { en: "Video", hi: "वीडियो" } },
 ];
 

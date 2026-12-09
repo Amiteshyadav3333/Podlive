@@ -46,15 +46,16 @@ export default function Discover() {
     return () => { mounted = false; window.clearInterval(interval); };
   }, []);
 
-  const filtered = lives.filter((live) => activeCategory === "All" || live.category === activeCategory);
+  const categories = [...new Map([...CATEGORIES, ...lives.flatMap((live) => live.category && !CATEGORIES.some((name) => name.toLowerCase() === live.category?.toLowerCase()) ? [live.category] : [])].map((category) => [category.toLowerCase(), category])).values()];
+  const filtered = lives.filter((live) => activeCategory === "All" || live.category?.toLowerCase() === activeCategory.toLowerCase());
 
   return (
     <div className="min-h-screen bg-[#0f0f0f] text-white">
       <BrowseNavigation />
       <main className="browse-content mx-auto max-w-[1600px] px-4 pt-4 sm:px-6 lg:px-8">
-        <div className="sticky top-16 z-20 -mx-4 border-b border-white/10 bg-[#0f0f0f]/95 px-4 py-3 backdrop-blur-lg sm:-mx-6 sm:px-6 md:top-28 lg:-mx-8 lg:px-8">
+        <div className="sticky top-[6.625rem] z-20 -mx-4 border-b border-white/10 bg-[#0f0f0f]/95 px-4 py-3 backdrop-blur-lg sm:-mx-6 sm:px-6 md:top-28 lg:-mx-8 lg:px-8">
           <div className="scrollbar-hide flex gap-3 overflow-x-auto">
-            {CATEGORIES.map((category) => <button key={category} onClick={() => setActiveCategory(category)} className={`rounded-lg px-3.5 py-2 text-sm font-medium whitespace-nowrap transition ${activeCategory === category ? "bg-white text-black" : "bg-white/[.08] text-zinc-200 hover:bg-white/[.14]"}`}>{category}</button>)}
+            {categories.map((category) => <button key={category} aria-pressed={activeCategory === category} onClick={() => setActiveCategory(category)} className={`rounded-lg px-3.5 py-2 text-sm font-medium whitespace-nowrap transition ${activeCategory === category ? "bg-white text-black" : "bg-white/[.08] text-zinc-200 hover:bg-white/[.14]"}`}>{category}</button>)}
           </div>
         </div>
 
