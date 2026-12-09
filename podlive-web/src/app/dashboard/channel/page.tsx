@@ -40,7 +40,7 @@ export default function ChannelStudio() {
 
   if (loading) return <div className="min-h-screen bg-[#080808] flex items-center justify-center"><Loader2 className="animate-spin text-violet-400" /></div>;
 
-  return <div className="min-h-screen bg-[#080808] text-white"><DashboardSidebar /><main className="md:ml-60 pb-28">
+  return <div className="min-h-screen bg-[#080808] text-white"><DashboardSidebar /><main className="lg:ml-60 pb-28">
     <header className="sticky top-0 z-30 h-16 px-5 md:px-8 border-b border-white/[.06] bg-[#080808]/90 backdrop-blur-xl flex items-center justify-between"><div><p className="text-[11px] uppercase tracking-[.2em] text-violet-400 font-bold">Creator Studio</p><h1 className="font-bold">Channel customization</h1></div><div className="flex gap-2">{exists && <button onClick={() => router.push(`/channel/${channel.handle}`)} className="hidden sm:flex items-center gap-2 px-4 py-2 rounded-xl border border-white/10 text-sm"><Eye className="w-4 h-4"/> Preview</button>}<button onClick={save} disabled={saving} className="flex items-center gap-2 px-5 py-2 rounded-xl bg-white text-black text-sm font-bold disabled:opacity-60">{saving ? <Loader2 className="w-4 h-4 animate-spin"/> : <Check className="w-4 h-4"/>} Save</button></div></header>
     <div className="p-5 md:p-8 max-w-6xl mx-auto grid lg:grid-cols-[1fr_380px] gap-6">
       <section className="space-y-5">

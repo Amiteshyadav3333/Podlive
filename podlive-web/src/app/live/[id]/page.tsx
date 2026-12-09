@@ -392,7 +392,7 @@ function StageLayout({
     };
 
     return (
-        <div className="flex-1 p-2 sm:p-4 md:p-6 flex flex-col relative border-r border-white/10 bg-black/50 overflow-hidden h-[38vh] lg:h-auto w-full shrink-0 border-r-0 lg:border-r border-b lg:border-b-0">
+        <div className="flex-1 p-2 sm:p-4 md:p-6 flex flex-col relative border-r border-white/10 bg-black/50 overflow-hidden h-[min(40dvh,56.25vw)] lg:h-auto w-full shrink-0 border-r-0 lg:border-r border-b lg:border-b-0">
             <div className="flex-1 relative w-full h-full min-h-0 flex items-center justify-center mb-16 lg:mb-20">
                 {isFocusedMode ? (
                     <div className="w-full h-full relative flex items-center justify-center">
@@ -1247,7 +1247,7 @@ function LiveRoomContent({
     const isBroadcaster = isHost || onStage;
 
     return (
-        <div className="min-h-screen bg-black text-white flex flex-col w-full h-full">
+        <div className="h-dvh bg-black text-white flex flex-col w-full">
             {!isHost && onStage && <GuestSocketListener socket={socket} />}
 
             <RoomHeader
@@ -1258,9 +1258,9 @@ function LiveRoomContent({
                 onTrialExpired={onTrialExpired}
             />
 
-            <div className="flex-1 flex flex-col lg:flex-row overflow-hidden relative">
+            <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden relative">
                 {/* Left Stage — grows when sidebar collapses */}
-                <div className={`relative flex-1 flex flex-col transition-all duration-500 ease-in-out`}>
+                <div className={`relative min-w-0 shrink-0 flex flex-col lg:min-h-0 lg:flex-1 transition-all duration-500 ease-in-out`}>
                     <StageLayout
                         isBroadcaster={isBroadcaster}
                         allTracks={allTracks}
@@ -1291,15 +1291,28 @@ function LiveRoomContent({
                     </button>
                 </div>
 
+                <button
+                    type="button"
+                    aria-expanded={!sidebarCollapsed}
+                    onClick={() => setSidebarCollapsed(prev => !prev)}
+                    className="lg:hidden flex min-h-11 shrink-0 items-center justify-center gap-2 border-b border-white/10 bg-zinc-900 px-4 text-sm font-semibold hover:bg-zinc-800"
+                >
+                    {sidebarCollapsed ? (
+                        <><PanelRightOpen className="w-4 h-4" /> Open Panel</>
+                    ) : (
+                        <><PanelRightClose className="w-4 h-4" /> Close Panel</>
+                    )}
+                </button>
+
                 {/* Right Panel — slides in/out */}
                 <div
                     className={`
                         bg-zinc-950 flex flex-col z-20 flex-shrink-0
                         transition-all duration-500 ease-in-out overflow-hidden
-                        w-full lg:flex-none
+                        w-full min-h-0 flex-1 lg:flex-none
                         ${
                             sidebarCollapsed
-                                ? 'lg:w-0 lg:opacity-0 lg:pointer-events-none'
+                                ? 'hidden lg:flex lg:w-0 lg:opacity-0 lg:pointer-events-none'
                                 : 'lg:w-96 lg:opacity-100'
                         }
                     `}
@@ -1333,17 +1346,6 @@ function LiveRoomContent({
                     </div>
                 </div>
 
-                {/* Mobile toggle button — bottom bar on small screens */}
-                <button
-                    onClick={() => setSidebarCollapsed(prev => !prev)}
-                    className="lg:hidden fixed bottom-20 right-4 z-50 flex items-center gap-2 px-4 py-2.5 bg-indigo-600/90 hover:bg-indigo-500 text-white font-semibold text-xs rounded-full shadow-2xl backdrop-blur-sm border border-indigo-400/30 transition-all duration-300 cursor-pointer"
-                >
-                    {sidebarCollapsed ? (
-                        <><PanelRightOpen className="w-4 h-4" /> Open Panel</>
-                    ) : (
-                        <><PanelRightClose className="w-4 h-4" /> Close Panel</>
-                    )}
-                </button>
             </div>
         </div>
     );

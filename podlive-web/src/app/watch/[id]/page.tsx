@@ -38,7 +38,8 @@ import {
     Timer
 } from "lucide-react";
 import Hls from "hls.js";
-import HomePage from "../../page";
+import BrowseNavigation from "@/components/BrowseNavigation";
+import VideoFeed from "@/components/VideoFeed";
 import { buildApiUrl } from "@/lib/api";
 
 interface SubtitleTrack {
@@ -897,7 +898,7 @@ function HlsPlayer({ videoId, url, poster, subtitles, onNext, onPrev, onEnded, o
                 zIndex: 9999,
                 cursor: 'grab'
             } : undefined}
-            className={`podlive-player relative -mx-4 aspect-video w-[calc(100%_+_2rem)] bg-black overflow-hidden border-y border-white/10 shadow-2xl group/player select-none touch-none sm:mx-0 sm:w-full sm:rounded-2xl sm:border fullscreen:m-0 fullscreen:h-screen fullscreen:w-screen fullscreen:aspect-auto fullscreen:rounded-none fullscreen:border-0 fullscreen:bg-black ${
+            className={`podlive-player relative -mx-4 aspect-video w-[calc(100%_+_2rem)] bg-black overflow-hidden border-y border-white/10 shadow-2xl group/player select-none touch-pan-y sm:mx-0 sm:w-full sm:rounded-2xl sm:border fullscreen:m-0 fullscreen:h-screen fullscreen:w-screen fullscreen:aspect-auto fullscreen:rounded-none fullscreen:border-0 fullscreen:bg-black ${
                 isFullscreen ? "!fixed !inset-0 !z-[99999] !m-0 !h-[100dvh] !max-h-none !w-[100dvw] !max-w-none !aspect-auto !rounded-none !border-0" : ""
             } ${
                 isMini ? "shadow-[0_20px_50px_rgba(0,0,0,0.5)] border-indigo-500/30" : ""
@@ -1191,6 +1192,8 @@ function HlsPlayer({ videoId, url, poster, subtitles, onNext, onPrev, onEnded, o
                         </button>
 
                         <button
+                            aria-label="Player settings"
+                            aria-expanded={showSettings}
                             onClick={(event) => {
                                 event.stopPropagation();
                                 setShowSettings((visible) => !visible);
@@ -1204,6 +1207,7 @@ function HlsPlayer({ videoId, url, poster, subtitles, onNext, onPrev, onEnded, o
 
                         <button
                             onClick={handleToggleFullscreen}
+                            aria-label={isFullscreen ? "Exit fullscreen" : "Enter fullscreen"}
                             className="grid size-9 place-items-center rounded-full text-white transition-colors hover:bg-white/10 hover:text-red-500 sm:size-8"
                         >
                             {isFullscreen ? <Minimize className="w-5 h-5" /> : <Maximize className="w-5 h-5" />}
@@ -1213,7 +1217,7 @@ function HlsPlayer({ videoId, url, poster, subtitles, onNext, onPrev, onEnded, o
                         {showSettings && (
                             <div
                                 onClick={(event) => event.stopPropagation()}
-                                className="fixed inset-x-3 bottom-3 z-50 max-h-[80dvh] w-auto overscroll-contain overflow-y-auto rounded-2xl border border-white/10 bg-zinc-950/95 text-white shadow-2xl backdrop-blur-xl animate-fade-in sm:absolute sm:inset-x-auto sm:bottom-11 sm:right-0 sm:max-h-[min(70vh,34rem)] sm:w-72"
+                                className="fixed inset-x-3 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-50 max-h-[75dvh] w-auto overscroll-contain overflow-y-auto rounded-2xl border border-white/10 bg-zinc-950/95 text-white shadow-2xl backdrop-blur-xl animate-fade-in sm:absolute sm:inset-x-auto sm:bottom-11 sm:right-0 sm:max-h-[min(70vh,34rem)] sm:w-72"
                             >
                                 <div className="sticky top-0 z-10 flex items-center justify-between border-b border-white/10 bg-zinc-950/95 px-4 py-3 backdrop-blur-xl">
                                     <span className="text-sm font-semibold">Player settings</span>
@@ -1946,10 +1950,11 @@ export default function WatchPage() {
         <div className="min-h-screen bg-[#0a0a0a] text-white selection:bg-indigo-500/30 font-sans pb-20">
 
             <div className={isCompactBrowsing ? "fixed inset-0 z-40 overflow-y-auto bg-[#080808]" : "hidden"}>
-                <HomePage />
+                {isCompactBrowsing && <VideoFeed publicBrowse />}
             </div>
 
-            <main className="mx-auto max-w-[1800px] px-4 pt-0 sm:pt-4 md:px-6 md:pt-6 xl:px-8">
+            {!isCompactBrowsing && <BrowseNavigation />}
+            <main className="browse-content mx-auto max-w-[1800px] px-4 pt-0 sm:pt-4 md:px-6 md:pt-6 xl:px-8">
                 <div className="flex flex-col gap-6 lg:flex-row xl:gap-8">
 
                     {/* ===== LEFT COLUMN (VIDEO & INFO) ===== */}

@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
-import { Home, Radio, UploadCloud, Video, Users, Settings, LogOut, ChevronRight, Palette, Crown, BookOpen, BarChart3 } from "lucide-react";
+import { Home, Radio, UploadCloud, Video, Users, Settings, LogOut, ChevronRight, Palette, Crown, BookOpen, BarChart3, Menu } from "lucide-react";
 import { detectLanguage, type SupportedLanguage } from "@/lib/language";
 import BrandLogo from "@/components/BrandLogo";
 
@@ -25,7 +25,6 @@ const MOBILE_NAV = [
   { href: "/dashboard/upload", icon: UploadCloud, label: { en: "Upload", hi: "अपलोड" } },
   { href: "/dashboard/creator", icon: BarChart3, label: { en: "Creator", hi: "क्रिएटर" } },
   { href: "/dashboard/recordings", icon: Video, label: { en: "Video", hi: "वीडियो" } },
-  { href: "/dashboard/settings", icon: Settings, label: { en: "Settings", hi: "सेटिंग" } },
 ];
 
 interface StoredUser {
@@ -36,6 +35,7 @@ interface StoredUser {
 
 export default function DashboardSidebar() {
   const pathname = usePathname();
+  const mobileMenu = useRef<HTMLDetailsElement>(null);
   const router = useRouter();
   const [user, setUser] = useState<StoredUser | null>(null);
   const [language, setLanguage] = useState<SupportedLanguage>("en");
@@ -72,7 +72,7 @@ export default function DashboardSidebar() {
   return (
     <>
       {/* Desktop Sidebar */}
-      <aside className="fixed left-0 top-0 h-screen w-60 border-r border-white/[0.06] bg-[#0c0c0c] flex flex-col z-50 hidden md:flex">
+      <aside className="fixed left-0 top-0 h-dvh w-60 border-r border-white/[0.06] bg-[#0c0c0c] flex-col z-50 hidden lg:flex">
         {/* Logo */}
         <div className="px-5 py-5 border-b border-white/[0.06]">
           <Link href="/" className="group flex items-center">
@@ -83,10 +83,11 @@ export default function DashboardSidebar() {
         {/* Nav */}
         <nav className="flex-1 px-3 py-4 space-y-0.5 overflow-y-auto">
           {NAV.map(({ href, icon: Icon, label }) => {
-            const active = pathname === href;
+            const active = pathname === href || (href !== "/dashboard" && pathname.startsWith(`${href}/`));
             return (
               <Link
                 key={href}
+                aria-current={active ? "page" : undefined}
                 href={href}
                 className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all group ${
                   active
@@ -146,14 +147,15 @@ export default function DashboardSidebar() {
       </aside>
 
       {/* Mobile Bottom Navigation Bar (Always visible on mobile screens) */}
-      <nav className="fixed bottom-0 left-0 right-0 z-50 bg-[#0c0c0c]/95 backdrop-blur-xl border-t border-white/[0.08] px-1 py-1.5 flex items-center justify-around md:hidden shadow-2xl">
+      <nav aria-label="Creator studio" className="studio-navigation fixed bottom-0 left-0 right-0 z-50 bg-[#0c0c0c]/95 backdrop-blur-xl border-t border-white/[0.08] px-1 py-1.5 flex items-center justify-around lg:hidden shadow-2xl">
         {MOBILE_NAV.map(({ href, icon: Icon, label }) => {
-          const active = pathname === href;
+          const active = pathname === href || (href !== "/dashboard" && pathname.startsWith(`${href}/`));
           return (
             <Link
               key={href}
+                aria-current={active ? "page" : undefined}
               href={href}
-              className={`flex flex-col items-center justify-center py-1 px-1 rounded-xl transition-all ${
+              className={`flex min-h-12 min-w-12 flex-col items-center justify-center py-1 px-1 rounded-xl transition-all ${
                 active ? "text-indigo-400" : "text-zinc-400 hover:text-white"
               }`}
             >
@@ -166,6 +168,28 @@ export default function DashboardSidebar() {
             </Link>
           );
         })}
+        <details ref={mobileMenu} className="group">
+          <summary className="flex min-h-12 min-w-12 cursor-pointer list-none flex-col items-center justify-center gap-1 rounded-xl py-1 text-zinc-300 hover:bg-white/10 [&::-webkit-details-marker]:hidden">
+            <Menu className="size-5" />
+            <span className="text-[10px]">{language === "hi" ? "मेन्यू" : "Menu"}</span>
+          </summary>
+          <div className="absolute inset-x-2 bottom-full mb-2 max-h-[65dvh] overflow-y-auto rounded-2xl border border-white/10 bg-zinc-950 p-2 shadow-2xl sm:left-auto sm:w-80">
+            {NAV.filter(({ href }) => !MOBILE_NAV.some((item) => item.href === href)).map(({ href, icon: Icon, label }) => (
+              <Link key={href} href={href} aria-current={pathname === href ? "page" : undefined} onClick={() => { if (mobileMenu.current) mobileMenu.current.open = false; }} className="flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm hover:bg-white/10 aria-[current=page]:bg-indigo-500/20">
+                <Icon className="size-4" /> {label[language]}
+              </Link>
+            ))}
+            <Link href="/dashboard/settings" onClick={() => { if (mobileMenu.current) mobileMenu.current.open = false; }} className="flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm hover:bg-white/10">
+              <Settings className="size-4" /> {language === "hi" ? "सेटिंग्स" : "Settings"}
+            </Link>
+            <Link href="/" className="flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm hover:bg-white/10">
+              <Home className="size-4" /> PodLive
+            </Link>
+            <button onClick={handleLogout} className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-sm text-red-300 hover:bg-white/10">
+              <LogOut className="size-4" /> {language === "hi" ? "लॉग आउट" : "Log out"}
+            </button>
+          </div>
+        </details>
       </nav>
     </>
   );

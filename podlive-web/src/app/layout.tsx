@@ -1,7 +1,9 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import SocketProvider from "@/providers/SocketProvider";
 import LanguageInitializer from "@/components/LanguageInitializer";
+
+export const viewport: Viewport = { viewportFit: "cover" };
 
 export const metadata: Metadata = {
   title: "PodLive — भारत का Video और Live Podcast Platform",

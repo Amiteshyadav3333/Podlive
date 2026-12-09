@@ -2,26 +2,25 @@
 
 import Image from "next/image";
 import { useEffect, useState, Suspense } from "react";
-import { useSearchParams, useRouter } from "next/navigation";
-import { Search, User, Video, Play, ArrowLeft } from "lucide-react";
+import { useSearchParams } from "next/navigation";
+import { Search, User, Video, Play } from "lucide-react";
 import Link from "next/link";
 import axios from "axios";
 import { buildApiUrl } from "@/lib/api";
 import type { SearchResults } from "@/lib/models";
-import BrandLogo from "@/components/BrandLogo";
+import BrowseNavigation from "@/components/BrowseNavigation";
 
 function SearchContent() {
     const searchParams = useSearchParams();
-    const router = useRouter();
     const q = searchParams.get('q') || '';
 
-    const [searchQuery, setSearchQuery] = useState(q);
     const [loading, setLoading] = useState(true);
     const [results, setResults] = useState<SearchResults>({ users: [], sessions: [] });
 
     useEffect(() => {
         const fetchResults = async () => {
             if (!q) {
+                setResults({ users: [], sessions: [] });
                 setLoading(false);
                 return;
             }
@@ -38,48 +37,12 @@ function SearchContent() {
         fetchResults();
     }, [q]);
 
-    const handleSearch = (e: React.FormEvent) => {
-        e.preventDefault();
-        if (searchQuery.trim()) {
-            router.push(`/search?q=${encodeURIComponent(searchQuery)}`);
-        }
-    };
-
     return (
-        <div className="min-h-screen bg-black text-white selection:bg-indigo-500 selection:text-white pb-20">
-            {/* Navbar */}
-            <nav className="fixed top-0 w-full z-50 border-b border-white/10 bg-black/80 backdrop-blur-md">
-                <div className="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between">
-                    <div className="flex items-center gap-6">
-                        <Link href="/" className="flex items-center border-r border-white/10 pr-6">
-                            <BrandLogo iconClassName="size-9" textClassName="hidden text-xl sm:inline" />
-                        </Link>
-
-                        <form onSubmit={handleSearch} className="relative w-full max-w-md">
-                            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-400" />
-                            <input
-                                type="text"
-                                value={searchQuery}
-                                onChange={(e) => setSearchQuery(e.target.value)}
-                                placeholder="Search creators or podcasts..."
-                                className="w-full bg-zinc-900 border border-zinc-800 rounded-full pl-10 pr-4 py-2 text-sm focus:outline-none focus:border-indigo-500 transition-colors"
-                            />
-                        </form>
-                    </div>
-
-                    <div className="flex flex-row items-center gap-4">
-                        <Link href="/" className="flex items-center gap-2 text-zinc-400 hover:text-white transition-colors text-sm font-medium">
-                            <ArrowLeft className="w-4 h-4" />
-                            <span className="hidden sm:inline">Back Home</span>
-                        </Link>
-                    </div>
-                </div>
-            </nav>
-
-            {/* Results Section */}
-            <main className="pt-28 px-6 max-w-7xl mx-auto">
-                <h1 className="text-3xl font-bold tracking-tight mb-8">
-                    Search Results for <span className="text-indigo-400">&quot;{q}&quot;</span>
+        <div className="min-h-dvh bg-[#0f0f0f] text-white">
+            <BrowseNavigation key={q} initialQuery={q} />
+            <main className="browse-content mx-auto max-w-7xl px-4 pt-6 sm:px-6 sm:pt-10">
+                <h1 className="mb-6 break-words text-xl font-bold tracking-tight sm:text-3xl">
+                    {q ? <>Search results for <span className="text-indigo-400">&quot;{q}&quot;</span></> : "Search PodLive"}
                 </h1>
 
                 {loading ? (
@@ -91,8 +54,8 @@ function SearchContent() {
                         {(!results.users?.length && !results.sessions?.length) && (
                             <div className="text-center py-20 text-zinc-500">
                                 <Search className="w-12 h-12 mx-auto mb-4 opacity-50" />
-                                <h3 className="text-xl font-bold text-white mb-2">No results found</h3>
-                                <p>Try searching with different keywords</p>
+                                <h3 className="text-xl font-bold text-white mb-2">{q ? "No results found" : "Find videos and creators"}</h3>
+                                <p>{q ? "Try searching with different keywords" : "Enter a video title, creator name or handle above."}</p>
                             </div>
                         )}
 

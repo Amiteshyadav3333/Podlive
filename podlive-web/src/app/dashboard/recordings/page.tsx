@@ -194,7 +194,7 @@ export default function Recordings() {
   return (
     <div className="min-h-screen bg-[#080808] text-white">
       <DashboardSidebar />
-      <div className="md:ml-60 pb-24 md:pb-6">
+      <div className="lg:ml-60 pb-24 lg:pb-6">
         <div className="sticky top-0 z-40 border-b border-white/[0.06] bg-[#080808]/90 backdrop-blur-xl px-6 h-14 flex items-center justify-between">
           <h1 className="font-bold text-base">My Videos</h1>
           <span className="text-xs text-zinc-500">{recordings.length} videos</span>
