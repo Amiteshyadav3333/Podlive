@@ -4,7 +4,7 @@ import { useEffect, useState, useRef, useCallback, useMemo } from "react";
 
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { Mic, MicOff, VideoIcon, VideoOff, Users, MessageSquare, Loader2, Share2, UserX, Maximize, Eye, EyeOff, Clock, Settings2 } from "lucide-react";
+import { Mic, MicOff, VideoIcon, VideoOff, Users, MessageSquare, Loader2, Share2, UserX, Maximize, Minimize, Eye, EyeOff, Clock, Settings2 } from "lucide-react";
 import {
     LiveKitRoom,
     RoomAudioRenderer,
@@ -343,6 +343,66 @@ function StageLayout({
     const others = visible.filter((track) => track !== featured);
     const showMediaTools = isMicrophoneEnabled || isScreenShareEnabled;
     const stageElement = useRef<HTMLDivElement>(null);
+    const fullscreenButton = useRef<HTMLButtonElement>(null);
+    const [isExpanded, setIsExpanded] = useState(false);
+    const [fillScreen, setFillScreen] = useState(false);
+
+    const collapseStage = useCallback(() => {
+        setIsExpanded(false);
+        setFillScreen(false);
+        if (document.fullscreenElement === stageElement.current) {
+            void document.exitFullscreen().catch(() => {});
+        }
+        fullscreenButton.current?.focus({ preventScroll: true });
+    }, []);
+
+    useEffect(() => {
+        if (!isExpanded) return;
+        const stage = stageElement.current;
+        const { style } = document.documentElement;
+        const previousOverflow = style.overflow;
+        style.overflow = "hidden";
+        fullscreenButton.current?.focus({ preventScroll: true });
+
+        // Native exit is also triggered by browser gestures and system controls.
+        const onFullscreenChange = () => {
+            if (!document.fullscreenElement) collapseStage();
+        };
+        const onKeyDown = (event: KeyboardEvent) => {
+            if (event.key === "Escape") {
+                event.preventDefault();
+                collapseStage();
+            }
+            if (event.key !== "Tab" || !stage) return;
+            const buttons = [...stage.querySelectorAll<HTMLButtonElement>("button:not([disabled])")]
+                .filter((button) => button.getClientRects().length > 0);
+            const first = buttons[0];
+            const last = buttons.at(-1);
+            if (first && last && (!stage.contains(document.activeElement) ||
+                document.activeElement === (event.shiftKey ? first : last))) {
+                event.preventDefault();
+                (event.shiftKey ? last : first).focus();
+            }
+        };
+        document.addEventListener("fullscreenchange", onFullscreenChange);
+        document.addEventListener("keydown", onKeyDown);
+        return () => {
+            style.overflow = previousOverflow;
+            document.removeEventListener("fullscreenchange", onFullscreenChange);
+            document.removeEventListener("keydown", onKeyDown);
+            if (document.fullscreenElement === stage) void document.exitFullscreen().catch(() => {});
+        };
+    }, [collapseStage, isExpanded]);
+
+    const expandStage = () => {
+        const stage = stageElement.current;
+        if (!stage) return;
+        // Keep the fixed viewport layout when the browser cannot fullscreen an element.
+        setIsExpanded(true);
+        if (document.fullscreenEnabled && stage.requestFullscreen) {
+            void stage.requestFullscreen().catch(() => {});
+        }
+    };
 
     const tile = (track: TrackReferenceOrPlaceholder) => (
         <div key={stageTrackId(track)} className="live-stage-tile relative min-h-0 min-w-0 overflow-hidden rounded-xl border border-white/10 bg-[#161621]">
@@ -352,26 +412,48 @@ function StageLayout({
 
     return (
         <section aria-label="Podcast stage" className="flex min-w-0 flex-col gap-3">
-            <div ref={stageElement} data-theme-surface="dark" className="relative rounded-2xl border border-white/10 bg-[#0b0b11] p-2 sm:p-3 fullscreen:overflow-auto">
+            <div
+                ref={stageElement}
+                role={isExpanded ? "dialog" : undefined}
+                aria-modal={isExpanded || undefined}
+                aria-label={isExpanded ? "Fullscreen podcast stage" : undefined}
+                data-theme-surface="dark"
+                data-expanded={isExpanded}
+                data-fill={fillScreen}
+                className="live-stage-frame relative rounded-2xl border border-white/10 bg-[#0b0b11] p-2 sm:p-3"
+            >
                 {featured ? (
                     <div className="live-featured-stage" style={{ "--featured-width": `${view.size}%` } as React.CSSProperties}>
                         {tile(featured)}
                         {!view.solo && others.length > 0 && <div className="live-stage-strip">{others.map(tile)}</div>}
                     </div>
                 ) : visible.length > 0 ? (
-                    <div className={`live-stage-grid ${visible.length === 1 ? "live-stage-grid-single" : ""}`}>{visible.map(tile)}</div>
+                    <div className={`live-stage-grid ${visible.length === 1 ? "live-stage-grid-single" : ""}`} data-two-tiles={visible.length === 2}>{visible.map(tile)}</div>
                 ) : (
                     <div className="grid min-h-44 place-content-center gap-3 text-center text-sm text-zinc-400">
                         <VideoIcon aria-hidden="true" className="mx-auto size-7" />
                         Waiting for a visible stream
                     </div>
                 )}
-                <button type="button" aria-label="Toggle stage fullscreen" title="Toggle stage fullscreen" className="absolute right-3 top-3 z-10 hidden size-10 place-items-center rounded-lg bg-black/75 hover:bg-zinc-800 supports-[selector(:fullscreen)]:grid" onClick={() => {
-                    if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
-                    else void stageElement.current?.requestFullscreen?.().catch(() => {});
-                }}><Maximize className="size-4" /></button>
+                <div className="live-stage-actions">
+                    {isExpanded && visible.length > 0 && (
+                        <button type="button" aria-pressed={fillScreen} onClick={() => setFillScreen((fill) => !fill)} className="min-h-11 rounded-full border border-white/20 bg-black/80 px-3 text-sm font-semibold text-white hover:bg-zinc-800">
+                            {fillScreen ? "Fit video" : "Fill screen"}
+                        </button>
+                    )}
+                    <button
+                        ref={fullscreenButton}
+                        type="button"
+                        aria-label={isExpanded ? "Exit fullscreen" : "Enter fullscreen"}
+                        title={isExpanded ? "Exit fullscreen" : "Enter fullscreen"}
+                        className="grid size-11 shrink-0 place-items-center rounded-full border border-white/20 bg-black/80 text-white hover:bg-zinc-800"
+                        onClick={isExpanded ? collapseStage : expandStage}
+                    >
+                        {isExpanded ? <Minimize aria-hidden="true" className="size-5" /> : <Maximize aria-hidden="true" className="size-5" />}
+                    </button>
+                </div>
                 {!isBroadcaster && (
-                    <StartAudio label="Enable podcast audio" className="absolute left-3 top-3 z-10 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold" />
+                    <StartAudio label="Enable podcast audio" className="live-stage-audio absolute left-3 top-3 z-10 rounded-lg bg-indigo-600 px-3 py-2 text-sm font-semibold" />
                 )}
             </div>
             {isBroadcaster && (
