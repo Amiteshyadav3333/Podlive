@@ -1,8 +1,5 @@
-import type { Metadata } from "next";
-import MarketingLanding from "@/components/MarketingLanding";
-
-export const metadata: Metadata = { title: "About PodLive", description: "Explore PodLive features, Creator Studio and subscription plans." };
+import { permanentRedirect } from "next/navigation";
 
 export default function AboutPage() {
-  return <MarketingLanding />;
+  permanentRedirect("/");
 }

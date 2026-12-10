@@ -5,7 +5,7 @@ import { Eye, EyeOff, Loader2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { buildApiUrl } from "@/lib/api";
-import BrandLogo from "@/components/BrandLogo";
+import AuthShell from "@/components/AuthShell";
 
 export default function Login() {
   const router = useRouter();
@@ -58,88 +58,59 @@ export default function Login() {
   };
 
   return (
-    <div className="min-h-screen bg-[#080808] flex">
-      {/* Left decorative panel */}
-      <div className="hidden lg:flex flex-1 relative overflow-hidden bg-gradient-to-br from-indigo-950 via-[#0d0d1a] to-[#080808]">
-        <div className="absolute top-1/4 left-1/4 w-72 h-72 bg-indigo-600/20 rounded-full blur-3xl" />
-        <div className="absolute bottom-1/4 right-1/4 w-48 h-48 bg-purple-600/20 rounded-full blur-3xl" />
-        <div className="relative z-10 p-12 flex flex-col justify-between h-full">
-          <Link href="/" className="flex items-center">
-            <BrandLogo iconClassName="size-10" textClassName="text-xl text-white" />
-          </Link>
-          <div>
-            <h2 className="text-3xl font-extrabold text-white mb-3 leading-tight">
-              आपका stage,<br />आपकी audience.
-            </h2>
-            <p className="text-zinc-400 text-sm leading-relaxed max-w-xs">
-              Ultra-low latency live streams with AI-generated subtitles and automatic HLS transcoding.
-            </p>
+    <AuthShell>
+      <h1 className="mb-2 text-2xl font-bold">Sign in to PodLive</h1>
+      <p className="mb-6 text-sm text-zinc-400">
+        New to PodLive? <Link href="/register" className="font-semibold text-indigo-400 hover:underline">Create an account</Link>
+      </p>
+
+      <form onSubmit={handleSubmit} className="space-y-4">
+        {expiredMsg && (
+          <div className="bg-amber-500/10 border border-amber-500/30 text-amber-400 text-sm p-3 rounded-xl text-center">
+            Session expired. Please log in again.
+          </div>
+        )}
+
+        {error && (
+          <div role="alert" className="bg-red-500/10 border border-red-500/30 text-red-400 text-sm p-3 rounded-xl text-center">
+            {error}
+          </div>
+        )}
+
+        <div>
+          <label htmlFor="login-email" className="mb-2 block text-sm font-semibold">Email</label>
+          <input
+            id="login-email" autoComplete="username" type="email" required
+            value={formData.email}
+            onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+            placeholder="you@example.com"
+            className="w-full bg-zinc-900/60 border border-white/[0.08] rounded-xl px-4 py-3 text-base focus:outline-none focus:border-indigo-500/70 transition-all text-white placeholder:text-zinc-600"
+          />
+        </div>
+
+        <div>
+          <label htmlFor="login-password" className="mb-2 block text-sm font-semibold">Password</label>
+          <div className="relative">
+            <input
+              id="login-password" autoComplete="current-password" type={showPassword ? "text" : "password"} required
+              value={formData.password}
+              onChange={(e) => setFormData({ ...formData, password: e.target.value })}
+              placeholder="••••••••"
+              className="w-full bg-zinc-900/60 border border-white/[0.08] rounded-xl px-4 py-3 pr-12 text-base focus:outline-none focus:border-indigo-500/70 transition-all text-white placeholder:text-zinc-600"
+            />
+            <button type="button" aria-label={showPassword ? "Hide password" : "Show password"} onClick={() => setShowPassword(!showPassword)} className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-zinc-500 hover:text-zinc-300">
+              {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+            </button>
           </div>
         </div>
-      </div>
 
-      {/* Right form panel */}
-      <div className="flex-1 lg:max-w-md flex flex-col items-center justify-center px-8 py-12">
-        <div className="w-full max-w-sm">
-          <Link href="/" className="mb-8 flex items-center lg:hidden">
-            <BrandLogo iconClassName="size-9" textClassName="text-lg text-white" />
-          </Link>
-
-          <h1 className="text-2xl font-bold text-white mb-1">Welcome back</h1>
-          <p className="text-sm text-zinc-400 mb-8">
-            Account not found {" "}
-            <Link href="/register" className="text-indigo-400 hover:text-indigo-300 font-medium">Sign up </Link>
-          </p>
-
-          <form onSubmit={handleSubmit} className="space-y-4">
-            {expiredMsg && (
-              <div className="bg-amber-500/10 border border-amber-500/30 text-amber-400 text-sm p-3 rounded-xl text-center">
-                Session expired. Please log in again.
-              </div>
-            )}
-
-            {error && (
-              <div className="bg-red-500/10 border border-red-500/30 text-red-400 text-sm p-3 rounded-xl text-center">
-                {error}
-              </div>
-            )}
-
-            <div>
-              <label className="block text-xs font-semibold text-zinc-400 uppercase tracking-wider mb-2">Email</label>
-              <input
-                type="email" required
-                value={formData.email}
-                onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                placeholder="you@example.com"
-                className="w-full bg-zinc-900/60 border border-white/[0.08] rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-indigo-500/70 transition-all text-white placeholder:text-zinc-600"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-zinc-400 uppercase tracking-wider mb-2">Password</label>
-              <div className="relative">
-                <input
-                  type={showPassword ? "text" : "password"} required
-                  value={formData.password}
-                  onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-                  placeholder="••••••••"
-                  className="w-full bg-zinc-900/60 border border-white/[0.08] rounded-xl px-4 py-3 pr-10 text-sm focus:outline-none focus:border-indigo-500/70 transition-all text-white placeholder:text-zinc-600"
-                />
-                <button type="button" onClick={() => setShowPassword(!showPassword)} className="absolute inset-y-0 right-3 flex items-center text-zinc-500 hover:text-zinc-300">
-                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                </button>
-              </div>
-            </div>
-
-            <button
-              type="submit" disabled={loading}
-              className="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-bold py-3 rounded-xl flex items-center justify-center gap-2 transition-all disabled:opacity-50 disabled:cursor-not-allowed active:scale-95 mt-2"
-            >
-              {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : "Sign in"}
-            </button>
-          </form>
-        </div>
-      </div>
-    </div>
+        <button
+          type="submit" disabled={loading}
+          className="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-bold py-3 rounded-xl flex items-center justify-center gap-2 transition-all disabled:opacity-50 disabled:cursor-not-allowed active:scale-95 mt-2"
+        >
+          {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : "Sign in"}
+        </button>
+      </form>
+    </AuthShell>
   );
 }

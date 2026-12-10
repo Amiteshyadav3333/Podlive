@@ -13,34 +13,52 @@ const generateTokens = (userId) => {
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+function isUniqueConflict(error, field) {
+    return error?.code === 'P2002' && Array.isArray(error.meta?.target) && error.meta.target.includes(field);
+}
+
+async function createVerifiedUser(data) {
+    const prefix = data.display_name.normalize('NFKD').toLowerCase()
+        .replace(/\p{M}/gu, '')
+        .replace(/[^a-z0-9]+/g, '_')
+        .slice(0, 15)
+        .replace(/^_+|_+$/g, '') || 'creator';
+
+    // Let the database enforce uniqueness across simultaneous signups.
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+        const unique_handle = `${prefix}_${crypto.randomBytes(4).toString('hex')}`;
+        try {
+            return await prisma.user.create({ data: { ...data, unique_handle, is_verified: true } });
+        } catch (error) {
+            if (!isUniqueConflict(error, 'unique_handle')) throw error;
+        }
+    }
+    throw new Error('Could not allocate a unique signup handle.');
+}
+
 exports.sendRegisterOtp = async (req, res) => {
     try {
-        const rawEmail = String(req.body?.email || '').trim().toLowerCase();
+        const email = String(req.body?.email || '').trim().toLowerCase();
         const password = String(req.body?.password || '');
-        const unique_handle = String(req.body?.unique_handle || '').trim();
         const display_name = String(req.body?.display_name || '').trim();
 
-        if (!rawEmail || !password || !unique_handle || !display_name) {
-            return res.status(400).json({ error: 'All fields are required.' });
+        if (!email || !password || !display_name) {
+            return res.status(400).json({ error: 'Display name, email and password are required.' });
         }
-        if (!EMAIL_REGEX.test(rawEmail)) {
+        if (!EMAIL_REGEX.test(email)) {
             return res.status(400).json({ error: 'Please enter a valid email address.' });
         }
         if (password.length < 6) {
             return res.status(400).json({ error: 'Password must be at least 6 characters.' });
         }
 
-        const existingUser = await prisma.user.findFirst({
-            where: {
-                OR: [{ email: rawEmail }, { unique_handle }]
-            }
-        });
+        const existingUser = await prisma.user.findUnique({ where: { email }, select: { id: true } });
 
         if (existingUser) {
-            return res.status(409).json({ error: 'User with this email or handle already exists.' });
+            return res.status(409).json({ error: 'An account with this email already exists.' });
         }
 
-        const result = await sendSignupOtp(rawEmail, display_name);
+        const result = await sendSignupOtp(email, display_name);
         return res.status(200).json({
             message: 'Verification code sent to your email.',
             ...result
@@ -55,13 +73,12 @@ exports.register = async (req, res) => {
     try {
         const email = String(req.body?.email || '').trim().toLowerCase();
         const password = String(req.body?.password || '');
-        const unique_handle = String(req.body?.unique_handle || '').trim();
         const display_name = String(req.body?.display_name || '').trim();
         const otp = String(req.body?.otp || '').trim();
 
         // Validation
-        if (!email || !password || !unique_handle || !display_name) {
-            return res.status(400).json({ error: 'All fields are required.' });
+        if (!email || !password || !display_name) {
+            return res.status(400).json({ error: 'Display name, email and password are required.' });
         }
         if (!EMAIL_REGEX.test(email)) {
             return res.status(400).json({ error: 'Please enter a valid email address.' });
@@ -74,14 +91,10 @@ exports.register = async (req, res) => {
         }
 
         // Check if user exists
-        const existingUser = await prisma.user.findFirst({
-            where: {
-                OR: [{ email }, { unique_handle }]
-            }
-        });
+        const existingUser = await prisma.user.findUnique({ where: { email }, select: { id: true } });
 
         if (existingUser) {
-            return res.status(409).json({ error: 'User with this email or handle already exists.' });
+            return res.status(409).json({ error: 'An account with this email already exists.' });
         }
 
         // Verify OTP before creating user
@@ -93,16 +106,7 @@ exports.register = async (req, res) => {
         // Hash password
         const password_hash = await bcrypt.hash(password, 12);
 
-        // Create verified user
-        const newUser = await prisma.user.create({
-            data: {
-                email,
-                password_hash,
-                unique_handle,
-                display_name,
-                is_verified: true
-            }
-        });
+        const newUser = await createVerifiedUser({ email, password_hash, display_name });
 
         const tokens = generateTokens(newUser.id);
 
@@ -119,8 +123,11 @@ exports.register = async (req, res) => {
         });
 
     } catch (error) {
+        if (isUniqueConflict(error, 'email')) {
+            return res.status(409).json({ error: 'An account with this email already exists.' });
+        }
         console.error('Register Error:', error);
-        res.status(500).json({ error: 'Internal Server Error', details: error.message });
+        return res.status(500).json({ error: 'Could not create your account. Please try again.' });
     }
 };
 

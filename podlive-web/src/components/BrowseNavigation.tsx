@@ -3,14 +3,14 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Compass, Home, Info, Mic, MicOff, Radio, Search, Settings, Upload, User, Video } from "lucide-react";
+import { Compass, Home, BookOpen, Mic, MicOff, Radio, Search, Settings, Upload, User, Video } from "lucide-react";
 import BrandLogo from "@/components/BrandLogo";
 
 const destinations = [
   { href: "/", label: "Home", icon: Home },
   { href: "/videos", label: "Videos", icon: Video },
   { href: "/discover", label: "Live", icon: Compass },
-  { href: "/about", label: "About", icon: Info },
+  { href: "/courses", label: "Courses", icon: BookOpen },
 ];
 
 const actions = [

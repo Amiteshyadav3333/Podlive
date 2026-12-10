@@ -126,3 +126,75 @@ test('authController.register blocks signup when OTP is missing', async () => {
   assert.equal(statusCode, 400);
   assert.equal(jsonBody.error, 'Email verification OTP is required.');
 });
+
+test('signup assigns a valid handle and retries when the database reports a handle collision', async (t) => {
+  const prismaPath = require.resolve('../src/lib/prisma');
+  const authPath = require.resolve('../src/controllers/auth.controller');
+  const originalEnvironment = {
+    BREVO_API_KEY: process.env.BREVO_API_KEY,
+    REDIS_URL: process.env.REDIS_URL,
+    JWT_ACCESS_SECRET: process.env.JWT_ACCESS_SECRET,
+    JWT_REFRESH_SECRET: process.env.JWT_REFRESH_SECRET,
+  };
+  delete process.env.REDIS_URL;
+  process.env.BREVO_API_KEY = 'test-brevo-key';
+  process.env.JWT_ACCESS_SECRET = 'test-access-secret';
+  process.env.JWT_REFRESH_SECRET = 'test-refresh-secret';
+  otpService._internals.memoryStore.clear();
+  t.after(() => {
+    for (const [key, value] of Object.entries(originalEnvironment)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+    otpService._internals.memoryStore.clear();
+  });
+
+  let code;
+  t.mock.method(global, 'fetch', async (_url, options) => {
+    code = JSON.parse(options.body).subject.slice(0, 6);
+    return { ok: true, status: 201, text: async () => '{}' };
+  });
+  let creates = 0;
+  const originalPrisma = require.cache[prismaPath].exports;
+  const originalAuthModule = require.cache[authPath];
+  require.cache[prismaPath].exports = {
+    user: {
+      async findUnique({ where }) {
+        assert.deepEqual(where, { email: 'new@example.com' });
+        return null;
+      },
+      async create({ data }) {
+        assert.match(data.unique_handle, /^creator_[0-9a-f]{8}$/);
+        if (++creates === 1) {
+          throw Object.assign(new Error('Handle already taken'), { code: 'P2002', meta: { target: ['unique_handle'] } });
+        }
+        return { id: 'new-user', ...data };
+      },
+    },
+  };
+  delete require.cache[authPath];
+  let controller;
+  try {
+    controller = require(authPath);
+  } finally {
+    require.cache[prismaPath].exports = originalPrisma;
+    require.cache[authPath] = originalAuthModule;
+  }
+
+  const response = () => ({
+    status(status) { this.statusCode = status; return this; },
+    json(body) { this.body = body; return this; },
+  });
+  const details = { email: 'New@Example.com', password: 'password123', display_name: 'अमितेश' };
+  const sent = response();
+  await controller.sendRegisterOtp({ body: details }, sent);
+  assert.equal(sent.statusCode, 200);
+  assert.match(code, /^\d{6}$/);
+
+  const registered = response();
+  await controller.register({ body: { ...details, otp: code } }, registered);
+  assert.equal(registered.statusCode, 201);
+  assert.equal(creates, 2);
+  assert.match(registered.body.user.unique_handle, /^creator_[0-9a-f]{8}$/);
+  assert.equal(registered.body.user.is_verified, true);
+});
